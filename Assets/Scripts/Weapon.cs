@@ -19,6 +19,7 @@ public class Weapon : MonoBehaviour
 
     [Header("UI")]
     public TextMeshProUGUI ammoText;
+    public DynamicCrosshair crosshair;
 
     [Header("Bullet")]
     public Transform bulletSpawn;
@@ -27,6 +28,11 @@ public class Weapon : MonoBehaviour
 
     [Header("Particles")]
     public ParticleSystem muzzleFlash;
+
+    [Header("Sound")]
+    public AudioSource audioSource;
+    public AudioClip shootSound;
+    public AudioClip reloadSound;
 
     bool canShoot = true;
     bool isReloading = false;
@@ -53,6 +59,8 @@ public class Weapon : MonoBehaviour
         if (playerCamera != null)
         {
             float targetFOV = isAiming ? aimingFOV : normalFOV;
+
+            crosshair.SetSpread(isAiming ? 15f : 25f);
 
             playerCamera.fieldOfView = Mathf.Lerp(
                 playerCamera.fieldOfView,
@@ -86,6 +94,8 @@ public class Weapon : MonoBehaviour
     {
         currentAmmo--;
         updateAmmoText();
+
+        audioSource.PlayOneShot(shootSound);
 
         if (muzzleFlash != null)
             muzzleFlash.Play();
@@ -131,6 +141,8 @@ public class Weapon : MonoBehaviour
     {
         isReloading = true;
         canShoot = false;
+
+        audioSource.PlayOneShot(reloadSound);
 
         yield return new WaitForSeconds(reloadTime);
 

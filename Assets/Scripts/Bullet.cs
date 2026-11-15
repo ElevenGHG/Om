@@ -4,6 +4,9 @@ using UnityEngine;
 [RequireComponent(typeof(Rigidbody))]
 public class Bullet : MonoBehaviour
 {
+    [Header("UI")]
+    public Hitmarker hitmarker;
+
     public float speed = 60f;
     public float lifeTime = 5f;
     public float hitRadius = 0.08f;
@@ -22,6 +25,8 @@ public class Bullet : MonoBehaviour
         rb.isKinematic = true;
         rb.collisionDetectionMode =
             CollisionDetectionMode.ContinuousSpeculative;
+
+        hitmarker = FindFirstObjectByType<Hitmarker>();
     }
 
     public void Initialize(Vector3 target, float bulletDamage)
@@ -74,6 +79,7 @@ public class Bullet : MonoBehaviour
             if (enemy != null)
             {
                 enemy.TakeDamage(damage);
+                hitmarker.ShowHitmarker();
             }
 
             Destroy(gameObject);
