@@ -20,7 +20,13 @@ public class Weapon : MonoBehaviour
     [Header("UI")]
     public TextMeshProUGUI ammoText;
 
-    public Transform cameraTransform;
+    [Header("Bullet")]
+    public Transform bulletSpawn;
+    public GameObject bulletPrefab;
+    public float rayDistance = 100f;
+
+    [Header("Particles")]
+    public ParticleSystem muzzleFlash;
 
     bool canShoot = true;
     bool isReloading = false;
@@ -42,7 +48,6 @@ public class Weapon : MonoBehaviour
 
     private void Update()
     {
-        // Aiming
         isAiming = Input.GetMouseButton(1);
 
         if (playerCamera != null)
@@ -56,7 +61,6 @@ public class Weapon : MonoBehaviour
             );
         }
 
-        // Shooting
         if (Input.GetMouseButton(0) &&
             currentAmmo > 0 &&
             canShoot &&
@@ -65,7 +69,6 @@ public class Weapon : MonoBehaviour
             shoot();
         }
 
-        // Manual Reload
         else if (Input.GetKeyDown(KeyCode.R) &&
                  currentAmmo < magazineSize &&
                  !isReloading)
@@ -73,7 +76,6 @@ public class Weapon : MonoBehaviour
             StartCoroutine(Reload());
         }
 
-        // Automatic Reload
         else if (currentAmmo <= 0 && !isReloading)
         {
             StartCoroutine(Reload());
@@ -85,20 +87,34 @@ public class Weapon : MonoBehaviour
         currentAmmo--;
         updateAmmoText();
 
-        RaycastHit hit;
+        if (muzzleFlash != null)
+            muzzleFlash.Play();
 
-        if (Physics.Raycast(
-            cameraTransform.position,
-            cameraTransform.forward,
-            out hit,
-            100f))
+        // Raycast von der Kamera durch das Crosshair
+        Ray ray = playerCamera.ViewportPointToRay(
+            new Vector3(0.5f, 0.5f, 0f)
+        );
+
+        Vector3 targetPoint = ray.origin + ray.direction * rayDistance;
+
+        if (Physics.Raycast(ray, out RaycastHit hit, rayDistance))
         {
-            Enemy enemy = hit.collider.GetComponent<Enemy>();
+            targetPoint = hit.point;
+        }
 
-            if (enemy != null)
-            {
-                enemy.TakeDamage(damage);
-            }
+        // Bullet am Waffenlauf erzeugen
+        GameObject newBullet = Instantiate(
+            bulletPrefab,
+            bulletSpawn.position,
+            Quaternion.LookRotation(targetPoint - bulletSpawn.position)
+        );
+
+        // Zielpunkt und Schaden übergeben
+        Bullet bulletScript = newBullet.GetComponent<Bullet>();
+
+        if (bulletScript != null)
+        {
+            bulletScript.Initialize(targetPoint, damage);
         }
 
         canShoot = false;
@@ -108,9 +124,7 @@ public class Weapon : MonoBehaviour
     void updateAmmoText()
     {
         if (ammoText != null)
-        {
             ammoText.text = currentAmmo + " / " + magazineSize;
-        }
     }
 
     IEnumerator Reload()
@@ -130,7 +144,6 @@ public class Weapon : MonoBehaviour
     IEnumerator ShootGun()
     {
         yield return new WaitForSeconds(fireRate);
-
         canShoot = true;
     }
 }
