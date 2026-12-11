@@ -7,6 +7,11 @@ public class Bullet : MonoBehaviour
     [Header("UI")]
     public Hitmarker hitmarker;
 
+    [Header("Bullet Hole")]
+    public GameObject impactPrefab;
+    public float impactLifetime = 10f;
+
+    [Header("Bullet Settings")]
     public float speed = 60f;
     public float lifeTime = 5f;
     public float hitRadius = 0.08f;
@@ -38,8 +43,6 @@ public class Bullet : MonoBehaviour
         Destroy(gameObject, lifeTime);
     }
 
-
-
     private void FixedUpdate()
     {
         if (!initialized || hasHit)
@@ -49,7 +52,6 @@ public class Bullet : MonoBehaviour
 
         float remainingDistance = direction.magnitude;
 
-        // Zielpunkt erreicht
         if (remainingDistance <= hitRadius)
         {
             Destroy(gameObject);
@@ -80,6 +82,20 @@ public class Bullet : MonoBehaviour
             {
                 enemy.TakeDamage(damage);
                 hitmarker.ShowHitmarker();
+            }
+            else
+            {
+                // Bullet Hole spawnen
+                if (impactPrefab != null)
+                {
+                    GameObject bulletHole = Instantiate(
+                        impactPrefab,
+                        hit.point + hit.normal * 0.001f,
+                        Quaternion.LookRotation(-hit.normal)
+                    );
+
+                    Destroy(bulletHole, impactLifetime);
+                }
             }
 
             Destroy(gameObject);

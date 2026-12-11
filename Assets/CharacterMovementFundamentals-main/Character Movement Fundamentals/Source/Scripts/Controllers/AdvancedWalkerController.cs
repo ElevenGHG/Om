@@ -24,9 +24,12 @@ namespace CMF
 		//Movement speed;
 		public float movementSpeed = 7f;
 
-		//How fast the controller can change direction while in the air;
-		//Higher values result in more air control;
-		public float airControlRate = 2f;
+        public float sprintSpeed = 12f;
+        public KeyCode sprintKey = KeyCode.LeftShift;
+
+        //How fast the controller can change direction while in the air;
+        //Higher values result in more air control;
+        public float airControlRate = 2f;
 
 		//Jump speed;
 		public float jumpSpeed = 10f;
@@ -202,20 +205,22 @@ namespace CMF
 			return _velocity;
 		}
 
-		//Calculate and return movement velocity based on player input, controller state, ground normal [...];
-		protected virtual Vector3 CalculateMovementVelocity()
-		{
-			//Calculate (normalized) movement direction;
-			Vector3 _velocity = CalculateMovementDirection();
+        //Calculate and return movement velocity based on player input, controller state, ground normal [...];
+        protected virtual Vector3 CalculateMovementVelocity()
+        {
+            Vector3 _velocity = CalculateMovementDirection();
 
-			//Multiply (normalized) velocity with movement speed;
-			_velocity *= movementSpeed;
+            float currentSpeed = Input.GetKey(sprintKey)
+                ? sprintSpeed
+                : movementSpeed;
 
-			return _velocity;
-		}
+            _velocity *= currentSpeed;
 
-		//Returns 'true' if the player presses the jump key;
-		protected virtual bool IsJumpKeyPressed()
+            return _velocity;
+        }
+
+        //Returns 'true' if the player presses the jump key;
+        protected virtual bool IsJumpKeyPressed()
 		{
 			//If no character input script is attached to this object, return;
 			if(characterInput == null)

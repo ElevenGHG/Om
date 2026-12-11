@@ -5038,7 +5038,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b3d609fb22bd06d4aadf7359dadec076, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Bullet
-  speed: 150
+  hitmarker: {fileID: 0}
+  impactPrefab: {fileID: 939414627422870687, guid: 8fce54dfbea431e46a9db26e1c4475a2, type: 3}
+  impactLifetime: 10
+  speed: 200
   lifeTime: 5
   hitRadius: 0.08
 --- !u!54 &1478480318028260781

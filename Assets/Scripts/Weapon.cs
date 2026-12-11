@@ -1,7 +1,7 @@
 
 using System.Collections;
-using UnityEngine;
 using TMPro;
+using UnityEngine;
 
 public class Weapon : MonoBehaviour
 {
@@ -10,12 +10,51 @@ public class Weapon : MonoBehaviour
     public float fireRate = 0.5f;
     public int magazineSize = 30;
     public float reloadTime = 2f;
+    public bool holdToShoot = true;
 
     [Header("Aim Settings")]
     public Camera playerCamera;
     public float normalFOV = 60f;
     public float aimingFOV = 40f;
     public float aimSpeed = 10f;
+    public float crosshairSpread = 5f;
+    public float crosshairAimingSpread = 1f;
+
+    [Header("Bullet Spread")]
+    [Range(0f, 15f)]
+    public float normalBulletSpread = 2f;
+    [Range(0f, 15f)]
+    public float aimingBulletSpread = 0.3f;
+
+    [Header("Movement Accuracy")]
+    [Range(0f, 15f)]
+    public float standingSpread = 0f;
+
+    [Range(0f, 15f)]
+    public float walkingSpread = 2f;
+
+    [Range(0f, 15f)]
+    public float sprintingSpread = 5f;
+
+    [Range(0f, 15f)]
+    public float jumpingSpread = 7f;
+
+    [Header("Crosshair Movement Spread")]
+    public float standingCrosshairSpread = 5f;
+    public float walkingCrosshairSpread = 10f;
+    public float sprintingCrosshairSpread = 18f;
+    public float jumpingCrosshairSpread = 25f;
+
+    [Header("Movement Detection")]
+    public KeyCode sprintKey = KeyCode.LeftShift;
+    public float movementThreshold = 0.1f;
+
+    private float currentMovementSpread;
+    private float currentCrosshairSpread;
+
+    [Header("Bullet Count")]
+    [Min(1)]
+    public int bulletsPerShot = 1;
 
     [Header("UI")]
     public TextMeshProUGUI ammoText;
@@ -40,13 +79,23 @@ public class Weapon : MonoBehaviour
 
     int currentAmmo;
 
-    private void Start()
+    private void OnEnable()
     {
         currentAmmo = magazineSize;
-        updateAmmoText();
 
+        // Player Camera automatisch finden
         if (playerCamera == null)
             playerCamera = Camera.main;
+
+        // Ammo Text automatisch finden
+        if (ammoText == null)
+            ammoText = FindFirstObjectByType<TextMeshProUGUI>();
+
+        // Crosshair automatisch finden
+        if (crosshair == null)
+            crosshair = FindFirstObjectByType<DynamicCrosshair>();
+
+        updateAmmoText();
 
         if (playerCamera != null)
             playerCamera.fieldOfView = normalFOV;
@@ -56,11 +105,11 @@ public class Weapon : MonoBehaviour
     {
         isAiming = Input.GetMouseButton(1);
 
+        UpdateMovementAccuracy();
+
         if (playerCamera != null)
         {
             float targetFOV = isAiming ? aimingFOV : normalFOV;
-
-            crosshair.SetSpread(isAiming ? 15f : 25f);
 
             playerCamera.fieldOfView = Mathf.Lerp(
                 playerCamera.fieldOfView,
@@ -69,10 +118,9 @@ public class Weapon : MonoBehaviour
             );
         }
 
-        if (Input.GetMouseButton(0) &&
-            currentAmmo > 0 &&
-            canShoot &&
-            !isReloading)
+        bool shootInput = holdToShoot ? Input.GetMouseButton(0) : Input.GetMouseButtonDown(0);
+
+        if (shootInput && currentAmmo > 0 && canShoot && !isReloading)
         {
             shoot();
         }
@@ -90,41 +138,106 @@ public class Weapon : MonoBehaviour
         }
     }
 
+    void UpdateMovementAccuracy()
+    {
+        CMF.AdvancedWalkerController controller =
+            GetComponentInParent<CMF.AdvancedWalkerController>();
+
+        if (controller == null)
+            return;
+
+        bool isGrounded = controller.IsGrounded();
+        bool isMoving = controller.GetMovementVelocity().magnitude > movementThreshold;
+        bool isSprinting = Input.GetKey(sprintKey);
+
+        float targetBulletSpread;
+        float targetCrosshairSpread;
+
+        if (!isGrounded)
+        {
+            targetBulletSpread = jumpingSpread;
+            targetCrosshairSpread = jumpingCrosshairSpread;
+        }
+        else if (isSprinting && isMoving)
+        {
+            targetBulletSpread = sprintingSpread;
+            targetCrosshairSpread = sprintingCrosshairSpread;
+        }
+        else if (isMoving)
+        {
+            targetBulletSpread = walkingSpread;
+            targetCrosshairSpread = walkingCrosshairSpread;
+        }
+        else
+        {
+            targetBulletSpread = standingSpread;
+            targetCrosshairSpread = standingCrosshairSpread;
+        }
+
+        currentMovementSpread = targetBulletSpread;
+        currentCrosshairSpread = targetCrosshairSpread;
+
+        if (isAiming)
+        {
+            currentMovementSpread *= 0.5f;
+            currentCrosshairSpread *= 0.5f;
+        }
+
+        if (crosshair != null)
+            crosshair.SetSpread(currentCrosshairSpread);
+    }
+
     void shoot()
     {
         currentAmmo--;
         updateAmmoText();
 
-        audioSource.PlayOneShot(shootSound);
+        if (audioSource != null && shootSound != null)
+            audioSource.PlayOneShot(shootSound);
 
         if (muzzleFlash != null)
             muzzleFlash.Play();
 
-        // Raycast von der Kamera durch das Crosshair
-        Ray ray = playerCamera.ViewportPointToRay(
-            new Vector3(0.5f, 0.5f, 0f)
-        );
-
-        Vector3 targetPoint = ray.origin + ray.direction * rayDistance;
-
-        if (Physics.Raycast(ray, out RaycastHit hit, rayDistance))
+        // Mehrere Kugeln pro Schuss
+        for (int i = 0; i < bulletsPerShot; i++)
         {
-            targetPoint = hit.point;
-        }
+            Ray ray = playerCamera.ViewportPointToRay(
+                new Vector3(0.5f, 0.5f, 0f)
+            );
 
-        // Bullet am Waffenlauf erzeugen
-        GameObject newBullet = Instantiate(
-            bulletPrefab,
-            bulletSpawn.position,
-            Quaternion.LookRotation(targetPoint - bulletSpawn.position)
-        );
+            // Bullet Spread
+            float currentSpread = (isAiming ? aimingBulletSpread : normalBulletSpread) + currentMovementSpread;
 
-        // Zielpunkt und Schaden übergeben
-        Bullet bulletScript = newBullet.GetComponent<Bullet>();
+            Vector2 randomSpread = Random.insideUnitCircle *
+                Mathf.Tan(currentSpread * Mathf.Deg2Rad);
 
-        if (bulletScript != null)
-        {
-            bulletScript.Initialize(targetPoint, damage);
+            Vector3 spreadDirection = (
+                ray.direction +
+                playerCamera.transform.right * randomSpread.x +
+                playerCamera.transform.up * randomSpread.y
+            ).normalized;
+
+            ray.direction = spreadDirection;
+
+            Vector3 targetPoint = ray.origin + ray.direction * rayDistance;
+
+            if (Physics.Raycast(ray, out RaycastHit hit, rayDistance))
+            {
+                targetPoint = hit.point;
+            }
+
+            GameObject newBullet = Instantiate(
+                bulletPrefab,
+                bulletSpawn.position,
+                Quaternion.LookRotation(targetPoint - bulletSpawn.position)
+            );
+
+            Bullet bulletScript = newBullet.GetComponent<Bullet>();
+
+            if (bulletScript != null)
+            {
+                bulletScript.Initialize(targetPoint, damage);
+            }
         }
 
         canShoot = false;
@@ -142,7 +255,8 @@ public class Weapon : MonoBehaviour
         isReloading = true;
         canShoot = false;
 
-        audioSource.PlayOneShot(reloadSound);
+        if (audioSource != null && reloadSound != null)
+            audioSource.PlayOneShot(reloadSound);
 
         yield return new WaitForSeconds(reloadTime);
 
