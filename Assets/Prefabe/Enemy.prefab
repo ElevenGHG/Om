@@ -387,15 +387,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Enemy
   player: {fileID: 0}
-  hitSound: {fileID: 8300000, guid: cf06a86acc71a604d831623b6cae1f51, type: 3}
-  enemyAudio: {fileID: 6165132702228457856}
-  speed: 3
+  speed: 6
   respawnTime: 5
   detectionRange: 20
-  attackRange: 15
+  attackRange: 20
   viewRange: 40
   viewAngle: 50
-  rotationSpeed: 5
+  randomwalkRange: 50
+  rotationSpeed: 6
   obstacleMask:
     serializedVersion: 2
     m_Bits: 0

@@ -1,19 +1,36 @@
 using System.Collections;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.Tilemaps;
 
 public class Enemy : MonoBehaviour
 {
     public Transform player; // Reference to the player's transform
 
+    [Header("Enemy Alert")]
+    public float alertRange = 15f;
+
+    [Header("Random Respawn")]
+    public float minRespawnDelay = 3f;
+    public float maxRespawnDelay = 8f;
+
+    public float respawnRandomRange = 3f;
     public float speed = 3f; // Speed at which the enemy moves towards the player
     public float respawnTime = 5f; // Time in seconds before the enemy respawns
     public float detectionRange = 20f;
     public float attackRange = 15f;
     public float viewRange = 30f;
     public float viewAngle = 90f;
+    public float randomwalkRange = 10f; // Range for random walking when the player is not detected
+    private Vector3 randomPoint;
+    private bool hasRandomPoint = false;
     [Header("Rotation")]
     public float rotationSpeed = 5f;
+    private Vector3 lastKnownPlayerPosition;
+    private bool knowsPlayerPosition = false;
+
+    public float investigateTime = 10f;
+    private float investigateTimer = 0f;
 
     private EnemyWeapon enemyWeapon;
 
@@ -43,13 +60,34 @@ public class Enemy : MonoBehaviour
 
     public void Update()
     {
+        if (player == null || agent == null)
+            return;
+
         float distance = Vector3.Distance(transform.position, player.position);
 
         canSeePlayer = CanSeePlayer();
 
-        if (distance <= detectionRange || isAggro || canSeePlayer)
+        // Spieler selbst entdeckt
+        if (canSeePlayer || distance <= detectionRange || isAggro)
         {
             walkToPlayer = true;
+
+            // Aktuelle Position merken
+            lastKnownPlayerPosition = player.position;
+            knowsPlayerPosition = true;
+
+            investigateTimer = investigateTime;
+        }
+        else if (knowsPlayerPosition)
+        {
+            // Position untersuchen
+            investigateTimer -= Time.deltaTime;
+
+            if (investigateTimer <= 0f)
+            {
+                knowsPlayerPosition = false;
+                walkToPlayer = false;
+            }
         }
         else
         {
@@ -58,24 +96,84 @@ public class Enemy : MonoBehaviour
 
         if (walkToPlayer)
         {
-            agent.SetDestination(player.position);
+            if (canSeePlayer || isAggro || distance <= detectionRange)
+            {
+                agent.SetDestination(player.position);
+                RotateTowardsPlayer();
+            }
+            else
+            {
+                // Zur zuletzt bekannten Position laufen
+                agent.SetDestination(lastKnownPlayerPosition);
+            }
 
-            RotateTowardsPlayer();
+            hasRandomPoint = false;
         }
         else
         {
-            agent.SetDestination(spawnPos);
+            if (!hasRandomPoint ||
+                (!agent.pathPending &&
+                agent.remainingDistance <= agent.stoppingDistance))
+            {
+                SetRandomDestination();
+            }
         }
 
-        // Schießen, wenn der Spieler in AttackRange ist
-        if (distance <= attackRange && enemyWeapon != null)
+        if (distance <= attackRange && enemyWeapon != null && canSeePlayer)
         {
             enemyWeapon.Shoot();
         }
     }
 
+    private void AlertOtherEnemies()
+    {
+        Enemy[] enemies = FindObjectsByType<Enemy>(FindObjectsSortMode.None);
+
+        foreach (Enemy enemy in enemies)
+        {
+            if (enemy == this)
+                continue;
+
+            // Entfernung zwischen den Gegnern prüfen
+            float distance = Vector3.Distance(
+                transform.position,
+                enemy.transform.position
+            );
+
+            if (distance <= alertRange)
+            {
+                enemy.lastKnownPlayerPosition = player.position;
+                enemy.knowsPlayerPosition = true;
+                enemy.investigateTimer = enemy.investigateTime;
+                enemy.walkToPlayer = true;
+                enemy.hasRandomPoint = false;
+            }
+        }
+    }
+
+    private void SetRandomDestination()
+    {
+        Vector3 randomDirection = Random.insideUnitSphere * randomwalkRange;
+
+        randomDirection += transform.position;
+
+        NavMeshHit hit;
+
+        if (NavMesh.SamplePosition(randomDirection, out hit, randomwalkRange, NavMesh.AllAreas))
+        {
+            randomPoint = hit.position;
+
+            agent.SetDestination(randomPoint);
+
+            hasRandomPoint = true;
+        }
+    }
+
     public void TakeDamage(float damage)
     {
+        if (health <= 0)
+            return;
+
         health -= damage;
 
         isAggro = true;
@@ -83,11 +181,15 @@ public class Enemy : MonoBehaviour
 
         if (health <= 0)
         {
+            // Nur Gegner in der Nähe alarmieren
+            AlertOtherEnemies();
+
             isAggro = false;
 
             agent.ResetPath();
+            agent.enabled = false;
 
-            transform.position = new Vector3(1000, 1000, 1000);
+            gameObject.SetActive(false);
 
             StartCoroutine(Respawn());
         }
@@ -95,15 +197,45 @@ public class Enemy : MonoBehaviour
 
     private IEnumerator Respawn()
     {
-        yield return new WaitForSeconds(respawnTime);
+        float randomDelay = Random.Range(
+            minRespawnDelay,
+            maxRespawnDelay
+        );
 
-        transform.position = spawnPos;
+        yield return new WaitForSeconds(randomDelay);
+
+        Vector3 randomOffset = Random.insideUnitSphere * respawnRandomRange;
+        randomOffset.y = 0f;
+
+        Vector3 randomSpawnPos = spawnPos + randomOffset;
+
+        NavMeshHit hit;
+
+        if (NavMesh.SamplePosition(
+            randomSpawnPos,
+            out hit,
+            respawnRandomRange + 2f,
+            NavMesh.AllAreas))
+        {
+            randomSpawnPos = hit.position;
+        }
+        else
+        {
+            randomSpawnPos = spawnPos;
+        }
+
+        transform.position = randomSpawnPos;
+
+        agent.enabled = true;
+        agent.Warp(randomSpawnPos);
 
         health = 100f;
         isAggro = false;
         walkToPlayer = false;
+        knowsPlayerPosition = false;
+        hasRandomPoint = false;
 
-        agent.Warp(spawnPos);
+        gameObject.SetActive(true);
     }
 
     private void RotateTowardsPlayer()
