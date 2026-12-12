@@ -25,6 +25,14 @@ public class Enemy : MonoBehaviour
     public float randomwalkRange = 10f;
     public float rotationSpeed = 5f;
 
+    [Header("Strafing")]
+    public float strafeDistance = 4f;
+    public float strafeChangeInterval = 2f;
+    public float strafeSpeed = 3f;
+
+    private float strafeTimer;
+    private int strafeDirection = 1;
+
     private Vector3 randomPoint;
     private bool hasRandomPoint = false;
 
@@ -105,37 +113,26 @@ public class Enemy : MonoBehaviour
 
     private void Update()
     {
-        // Tote Gegner dürfen sich nicht bewegen.
         if (isDead || agent == null || !agent.enabled || !agent.isOnNavMesh)
             return;
 
         if (player == null)
             return;
 
-        float distance = Vector3.Distance(
-            transform.position,
-            player.position
-        );
+        float distance = Vector3.Distance(transform.position, player.position);
 
         canSeePlayer = CanSeePlayer();
 
-        // -----------------------------------------------------
-        // PLAYER DETECTION
-        // -----------------------------------------------------
-
+        // Spieler erkennen
         if (canSeePlayer || distance <= detectionRange || isAggro)
         {
             walkToPlayer = true;
-
-            // Aktuelle Spielerposition merken.
             lastKnownPlayerPosition = player.position;
             knowsPlayerPosition = true;
-
             investigateTimer = investigateTime;
         }
         else if (knowsPlayerPosition)
         {
-            // Letzte bekannte Position untersuchen.
             investigateTimer -= Time.deltaTime;
 
             if (investigateTimer <= 0f)
@@ -149,44 +146,112 @@ public class Enemy : MonoBehaviour
             walkToPlayer = false;
         }
 
-        // -----------------------------------------------------
-        // MOVEMENT
-        // -----------------------------------------------------
-
-        if (walkToPlayer)
-        {
-            // Spieler verfolgen, wenn er entdeckt wurde.
-            if (canSeePlayer || distance <= detectionRange || isAggro)
-            {
-                agent.SetDestination(player.position);
-                RotateTowardsPlayer();
-            }
-            else
-            {
-                // Ansonsten zur letzten bekannten Position laufen.
-                agent.SetDestination(lastKnownPlayerPosition);
-            }
-
-            hasRandomPoint = false;
-        }
-        else
-        {
-            // Ohne Spielerinformationen zufällig herumlaufen.
-            if (!hasRandomPoint ||
-                (!agent.pathPending &&
-                agent.remainingDistance <= agent.stoppingDistance))
-            {
-                SetRandomDestination();
-            }
-        }
-
-        // -----------------------------------------------------
-        // ATTACK
-        // -----------------------------------------------------
-
+        // ANGREIFEN UND STRAFEN
         if (distance <= attackRange && canSeePlayer && enemyWeapon != null)
         {
             enemyWeapon.Shoot();
+            StrafeAroundPlayer();
+        }
+        else
+        {
+            // Normale Bewegung wiederherstellen
+            strafeTimer = 0f;
+            agent.speed = speed;
+            agent.stoppingDistance = attackRange;
+            agent.updateRotation = true;
+
+            // Spieler verfolgen oder letzte Position untersuchen
+            if (walkToPlayer)
+            {
+                if (canSeePlayer || distance <= detectionRange || isAggro)
+                {
+                    agent.updateRotation = false;
+                    agent.SetDestination(player.position);
+                    RotateTowardsPlayer();
+                }
+                else
+                {
+                    agent.SetDestination(lastKnownPlayerPosition);
+                }
+
+                hasRandomPoint = false;
+            }
+            else
+            {
+                // Zufällig herumlaufen
+                if (!hasRandomPoint ||
+                    (!agent.pathPending &&
+                    agent.remainingDistance <= agent.stoppingDistance))
+                {
+                    SetRandomDestination();
+                }
+            }
+        }
+    }
+
+    // -----------------------------------------------------
+    // Strafing
+    // -----------------------------------------------------
+
+    private void StrafeAroundPlayer()
+    {
+        if (player == null || agent == null || !agent.isOnNavMesh)
+            return;
+
+        // NavMeshAgent für seitliche Bewegung einstellen
+        agent.updateRotation = false;
+        agent.speed = strafeSpeed;
+
+        // Kleine Stopping Distance, damit der Agent das Seitwärtsziel erreicht
+        agent.stoppingDistance = 0.1f;
+
+        // Gegner schaut zum Spieler
+        RotateTowardsPlayer();
+
+        // Timer herunterzählen
+        strafeTimer -= Time.deltaTime;
+
+        // Nur nach Ablauf des Timers ein neues Ziel berechnen
+        if (strafeTimer > 0f)
+            return;
+
+        strafeTimer = strafeChangeInterval;
+
+        // Zufällige Richtung auswählen
+        strafeDirection = Random.value > 0.5f ? 1 : -1;
+
+        // Seitliche Richtung relativ zum Spieler berechnen
+        Vector3 directionToPlayer = player.position - transform.position;
+        directionToPlayer.y = 0f;
+
+        if (directionToPlayer.sqrMagnitude < 0.001f)
+            return;
+
+        directionToPlayer.Normalize();
+
+        Vector3 sideDirection =
+            Vector3.Cross(Vector3.up, directionToPlayer) * strafeDirection;
+
+        // Neues Ziel seitlich vom Gegner berechnen
+        Vector3 targetPosition =
+            transform.position + sideDirection * strafeDistance;
+
+        // Prüfen, ob das Ziel auf dem NavMesh liegt
+        NavMeshHit hit;
+
+        if (NavMesh.SamplePosition(
+            targetPosition,
+            out hit,
+            strafeDistance,
+            agent.areaMask))
+        {
+            // NavMeshAgent bewegt den Gegner zum neuen Ziel
+            agent.SetDestination(hit.position);
+        }
+        else
+        {
+            // Falls kein NavMesh-Punkt gefunden wurde, bald erneut versuchen
+            strafeTimer = 0.3f;
         }
     }
 

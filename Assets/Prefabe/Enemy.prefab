@@ -387,18 +387,25 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Enemy
   player: {fileID: 0}
-  speed: 6
-  respawnTime: 5
-  detectionRange: 20
-  attackRange: 20
-  viewRange: 40
-  viewAngle: 50
-  randomwalkRange: 50
-  rotationSpeed: 6
   obstacleMask:
     serializedVersion: 2
     m_Bits: 0
-  health: 100
+  speed: 7
+  randomwalkRange: 50
+  rotationSpeed: 6
+  strafeDistance: 4
+  strafeChangeInterval: 1.5
+  strafeSpeed: 5
+  detectionRange: 20
+  viewRange: 40
+  viewAngle: 50
+  attackRange: 20
+  alertRange: 15
+  investigateTime: 10
+  maxHealth: 100
+  minRespawnDelay: 3
+  maxRespawnDelay: 8
+  respawnRandomRange: 3
 --- !u!195 &19871202175558581
 NavMeshAgent:
   m_ObjectHideFlags: 0
