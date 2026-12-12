@@ -87,10 +87,6 @@ public class Weapon : MonoBehaviour
         if (playerCamera == null)
             playerCamera = Camera.main;
 
-        // Ammo Text automatisch finden
-        if (ammoText == null)
-            ammoText = FindFirstObjectByType<TextMeshProUGUI>();
-
         // Crosshair automatisch finden
         if (crosshair == null)
             crosshair = FindFirstObjectByType<DynamicCrosshair>();

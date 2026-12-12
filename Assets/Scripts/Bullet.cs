@@ -19,6 +19,7 @@ public class Bullet : MonoBehaviour
     private float damage;
     private Vector3 targetPoint;
     private Rigidbody rb;
+
     private bool initialized;
     private bool hasHit;
 
@@ -28,6 +29,7 @@ public class Bullet : MonoBehaviour
 
         rb.useGravity = false;
         rb.isKinematic = true;
+
         rb.collisionDetectionMode =
             CollisionDetectionMode.ContinuousSpeculative;
 
@@ -76,26 +78,43 @@ public class Bullet : MonoBehaviour
         {
             hasHit = true;
 
-            Enemy enemy = hit.collider.GetComponentInParent<Enemy>();
+            // Player getroffen
+            PlayerLife playerLife =
+                hit.collider.GetComponentInParent<PlayerLife>();
+
+            if (playerLife != null)
+            {
+                playerLife.TakeDamage(damage);
+
+                Destroy(gameObject);
+                return;
+            }
+
+            // Enemy getroffen
+            Enemy enemy =
+                hit.collider.GetComponentInParent<Enemy>();
 
             if (enemy != null)
             {
                 enemy.TakeDamage(damage);
-                hitmarker.ShowHitmarker();
-            }
-            else
-            {
-                // Bullet Hole spawnen
-                if (impactPrefab != null)
-                {
-                    GameObject bulletHole = Instantiate(
-                        impactPrefab,
-                        hit.point + hit.normal * 0.001f,
-                        Quaternion.LookRotation(-hit.normal)
-                    );
 
-                    Destroy(bulletHole, impactLifetime);
-                }
+                if (hitmarker != null)
+                    hitmarker.ShowHitmarker();
+
+                Destroy(gameObject);
+                return;
+            }
+
+            // Andere Objekte: Bullet Hole erzeugen
+            if (impactPrefab != null)
+            {
+                GameObject bulletHole = Instantiate(
+                    impactPrefab,
+                    hit.point + hit.normal * 0.001f,
+                    Quaternion.LookRotation(-hit.normal)
+                );
+
+                Destroy(bulletHole, impactLifetime);
             }
 
             Destroy(gameObject);

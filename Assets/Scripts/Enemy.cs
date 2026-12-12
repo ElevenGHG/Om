@@ -9,8 +9,13 @@ public class Enemy : MonoBehaviour
     public float speed = 3f; // Speed at which the enemy moves towards the player
     public float respawnTime = 5f; // Time in seconds before the enemy respawns
     public float detectionRange = 20f;
+    public float attackRange = 15f;
     public float viewRange = 30f;
     public float viewAngle = 90f;
+    [Header("Rotation")]
+    public float rotationSpeed = 5f;
+
+    private EnemyWeapon enemyWeapon;
 
     public LayerMask obstacleMask;
 
@@ -30,7 +35,10 @@ public class Enemy : MonoBehaviour
 
         agent = GetComponent<NavMeshAgent>();
 
+        enemyWeapon = GetComponentInChildren<EnemyWeapon>();
+
         agent.speed = speed;
+        agent.stoppingDistance = attackRange;
     }
 
     public void Update()
@@ -51,10 +59,18 @@ public class Enemy : MonoBehaviour
         if (walkToPlayer)
         {
             agent.SetDestination(player.position);
+
+            RotateTowardsPlayer();
         }
         else
         {
             agent.SetDestination(spawnPos);
+        }
+
+        // Schießen, wenn der Spieler in AttackRange ist
+        if (distance <= attackRange && enemyWeapon != null)
+        {
+            enemyWeapon.Shoot();
         }
     }
 
@@ -88,6 +104,28 @@ public class Enemy : MonoBehaviour
         walkToPlayer = false;
 
         agent.Warp(spawnPos);
+    }
+
+    private void RotateTowardsPlayer()
+    {
+        if (player == null)
+            return;
+
+        Vector3 direction = player.position - transform.position;
+
+        // Nur horizontale Rotation
+        direction.y = 0f;
+
+        if (direction.sqrMagnitude < 0.001f)
+            return;
+
+        Quaternion targetRotation = Quaternion.LookRotation(direction);
+
+        transform.rotation = Quaternion.Slerp(
+            transform.rotation,
+            targetRotation,
+            rotationSpeed * Time.deltaTime
+        );
     }
 
     private bool CanSeePlayer()
