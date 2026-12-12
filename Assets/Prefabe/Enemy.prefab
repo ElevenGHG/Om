@@ -403,9 +403,9 @@ MonoBehaviour:
   alertRange: 15
   investigateTime: 10
   maxHealth: 100
-  minRespawnDelay: 3
-  maxRespawnDelay: 8
-  respawnRandomRange: 3
+  minRespawnDelay: 10
+  maxRespawnDelay: 20
+  respawnRandomRange: 30
 --- !u!195 &19871202175558581
 NavMeshAgent:
   m_ObjectHideFlags: 0
