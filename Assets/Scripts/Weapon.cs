@@ -183,8 +183,15 @@ public class Weapon : MonoBehaviour
             crosshair.SetSpread(currentCrosshairSpread);
     }
 
+
     void shoot()
     {
+        if (playerCamera == null || bulletSpawn == null || bulletPrefab == null)
+        {
+            Debug.LogError("Weapon: Camera, BulletSpawn oder BulletPrefab fehlt!");
+            return;
+        }
+
         currentAmmo--;
         updateAmmoText();
 
@@ -194,15 +201,19 @@ public class Weapon : MonoBehaviour
         if (muzzleFlash != null)
             muzzleFlash.Play();
 
-        // Mehrere Kugeln pro Schuss
+        // Spieler als Besitzer ermitteln.
+        Transform playerOwner = transform.root;
+
         for (int i = 0; i < bulletsPerShot; i++)
         {
             Ray ray = playerCamera.ViewportPointToRay(
                 new Vector3(0.5f, 0.5f, 0f)
             );
 
-            // Bullet Spread
-            float currentSpread = (isAiming ? aimingBulletSpread : normalBulletSpread) + currentMovementSpread;
+            // Spread berechnen.
+            float currentSpread =
+                (isAiming ? aimingBulletSpread : normalBulletSpread)
+                + currentMovementSpread;
 
             Vector2 randomSpread = Random.insideUnitCircle *
                 Mathf.Tan(currentSpread * Mathf.Deg2Rad);
@@ -215,30 +226,64 @@ public class Weapon : MonoBehaviour
 
             ray.direction = spreadDirection;
 
+            // Standard-Zielpunkt.
             Vector3 targetPoint = ray.origin + ray.direction * rayDistance;
 
-            if (Physics.Raycast(ray, out RaycastHit hit, rayDistance))
+            // Alle Treffer suchen, damit der eigene Spieler ignoriert wird.
+            RaycastHit[] hits = Physics.RaycastAll(
+                ray,
+                rayDistance,
+                Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore
+            );
+
+            System.Array.Sort(
+                hits,
+                (a, b) => a.distance.CompareTo(b.distance)
+            );
+
+            foreach (RaycastHit hit in hits)
             {
+                if (hit.transform.root == playerOwner)
+                    continue;
+
                 targetPoint = hit.point;
+                break;
             }
+
+            // Projektil erzeugen.
+            Vector3 bulletDirection = targetPoint - bulletSpawn.position;
+
+            if (bulletDirection.sqrMagnitude < 0.001f)
+                bulletDirection = ray.direction;
 
             GameObject newBullet = Instantiate(
                 bulletPrefab,
                 bulletSpawn.position,
-                Quaternion.LookRotation(targetPoint - bulletSpawn.position)
+                Quaternion.LookRotation(bulletDirection)
             );
 
             Bullet bulletScript = newBullet.GetComponent<Bullet>();
 
             if (bulletScript != null)
             {
-                bulletScript.Initialize(targetPoint, damage);
+                bulletScript.Initialize(
+                    targetPoint,
+                    damage,
+                    playerOwner
+                );
+            }
+            else
+            {
+                Debug.LogError("Bullet-Prefab besitzt kein Bullet-Script!");
+                Destroy(newBullet);
             }
         }
 
         canShoot = false;
         StartCoroutine(ShootGun());
     }
+
 
     void updateAmmoText()
     {

@@ -1,27 +1,27 @@
-
-using UnityEngine;
 using System.Collections;
+using UnityEngine;
 
+/// <summary>
+/// Waffe eines Gegners. Greift das gesetzte Ziel oder ersatzweise den Spieler an.
+/// </summary>
 public class EnemyWeapon : MonoBehaviour
 {
     [Header("Weapon Settings")]
-    public float damage = 10f;
-    public float fireRate = 0.5f;
-    public int magazineSize = 30;
-    public float reloadTime = 2f;
+    [Min(0f)] public float damage = 10f;
+    [Min(0.01f)] public float fireRate = 0.5f;
+    [Min(1)] public int magazineSize = 30;
+    [Min(0f)] public float reloadTime = 2f;
 
     [Header("Bullet Spread")]
-    [Range(0f, 15f)]
-    public float normalBulletSpread = 2f;
+    [Range(0f, 15f)] public float normalBulletSpread = 2f;
 
     [Header("Bullet Count")]
-    [Min(1)]
-    public int bulletsPerShot = 1;
+    [Min(1)] public int bulletsPerShot = 1;
 
     [Header("Bullet")]
     public Transform bulletSpawn;
     public GameObject bulletPrefab;
-    public float rayDistance = 100f;
+    [Min(0.1f)] public float rayDistance = 100f;
 
     [Header("Particles")]
     public ParticleSystem muzzleFlash;
@@ -34,15 +34,27 @@ public class EnemyWeapon : MonoBehaviour
     [Header("Target")]
     public Transform player;
     public Transform playerAimPoint;
+    public Transform target;
 
-    bool canShoot = true;
-    bool isReloading = false;
+    private int currentAmmo;
+    private bool canShoot = true;
+    private bool isReloading;
 
-    int currentAmmo;
+    private void Awake()
+    {
+        currentAmmo = magazineSize;
+    }
 
     private void OnEnable()
     {
         currentAmmo = magazineSize;
+        canShoot = true;
+        isReloading = false;
+    }
+
+    public void SetTarget(Transform newTarget)
+    {
+        target = newTarget;
     }
 
     public void Shoot()
@@ -56,12 +68,14 @@ public class EnemyWeapon : MonoBehaviour
             return;
         }
 
-        shoot();
+        FireBullets();
     }
 
-    void shoot()
+    private void FireBullets()
     {
-        if (player == null || bulletSpawn == null || bulletPrefab == null)
+        Transform currentTarget = target != null ? target : player;
+
+        if (currentTarget == null || bulletSpawn == null || bulletPrefab == null)
             return;
 
         currentAmmo--;
@@ -74,52 +88,77 @@ public class EnemyWeapon : MonoBehaviour
 
         for (int i = 0; i < bulletsPerShot; i++)
         {
-            Vector3 targetPosition = playerAimPoint != null
-                ? playerAimPoint.position
-                : player.position + Vector3.up * 1.2f;
+            Vector3 targetPosition = GetTargetPosition(currentTarget);
+            Vector3 direction = (targetPosition - bulletSpawn.position).normalized;
+            Vector3 spreadDirection = ApplySpread(direction);
+            Vector3 impactPoint = FindAimPoint(spreadDirection);
 
-            Vector3 direction =
-                (targetPosition - bulletSpawn.position).normalized;
-
-            Vector2 randomSpread = Random.insideUnitCircle *
-                Mathf.Tan(normalBulletSpread * Mathf.Deg2Rad);
-
-            Vector3 spreadDirection = (
-                direction +
-                bulletSpawn.right * randomSpread.x +
-                bulletSpawn.up * randomSpread.y
-            ).normalized;
-
-            Ray ray = new Ray(bulletSpawn.position, spreadDirection);
-
-            Vector3 targetPoint =
-                ray.origin + ray.direction * rayDistance;
-
-            if (Physics.Raycast(ray, out RaycastHit hit, rayDistance))
-            {
-                targetPoint = hit.point;
-            }
-
-            GameObject newBullet = Instantiate(
+            GameObject bulletObject = Instantiate(
                 bulletPrefab,
                 bulletSpawn.position,
-                Quaternion.LookRotation(targetPoint - bulletSpawn.position)
-            );
+                Quaternion.LookRotation(impactPoint - bulletSpawn.position));
 
-            Bullet bulletScript = newBullet.GetComponent<Bullet>();
-
-            if (bulletScript != null)
-            {
-                bulletScript.Initialize(targetPoint, damage);
-            }
+            Bullet bullet = bulletObject.GetComponent<Bullet>();
+            if (bullet != null)
+                bullet.Initialize(impactPoint, damage, transform.root);
         }
 
         canShoot = false;
-        StartCoroutine(ShootGun());
+        StartCoroutine(FireCooldown());
     }
 
-    IEnumerator Reload()
+    private Vector3 GetTargetPosition(Transform currentTarget)
     {
+        Ally ally = currentTarget.GetComponent<Ally>();
+        if (ally != null)
+            return ally.GetAimPoint().position;
+
+        // Für den Spieler kann ein eigener AimPoint im Inspector gesetzt werden.
+        if (currentTarget == player && playerAimPoint != null)
+            return playerAimPoint.position;
+
+        return currentTarget.position + Vector3.up * 1.2f;
+    }
+
+    private Vector3 ApplySpread(Vector3 direction)
+    {
+        Vector2 spread = Random.insideUnitCircle *
+                         Mathf.Tan(normalBulletSpread * Mathf.Deg2Rad);
+
+        return (direction +
+                bulletSpawn.right * spread.x +
+                bulletSpawn.up * spread.y).normalized;
+    }
+
+    private Vector3 FindAimPoint(Vector3 direction)
+    {
+        Vector3 fallback = bulletSpawn.position + direction * rayDistance;
+        Ray ray = new Ray(bulletSpawn.position, direction);
+
+        RaycastHit[] hits = Physics.RaycastAll(
+            ray,
+            rayDistance,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Ignore);
+
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+
+        foreach (RaycastHit hit in hits)
+        {
+            if (hit.transform.IsChildOf(transform.root))
+                continue;
+
+            return hit.point;
+        }
+
+        return fallback;
+    }
+
+    private IEnumerator Reload()
+    {
+        if (isReloading)
+            yield break;
+
         isReloading = true;
         canShoot = false;
 
@@ -129,12 +168,11 @@ public class EnemyWeapon : MonoBehaviour
         yield return new WaitForSeconds(reloadTime);
 
         currentAmmo = magazineSize;
-
         isReloading = false;
         canShoot = true;
     }
 
-    IEnumerator ShootGun()
+    private IEnumerator FireCooldown()
     {
         yield return new WaitForSeconds(fireRate);
         canShoot = true;

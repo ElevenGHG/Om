@@ -1,6 +1,10 @@
 
 using UnityEngine;
 
+/// <summary>
+/// Projektil mit kontinuierlicher SphereCast-Trefferprüfung.
+/// Ignoriert den Besitzer inklusive aller Child-Collider.
+/// </summary>
 [RequireComponent(typeof(Rigidbody))]
 public class Bullet : MonoBehaviour
 {
@@ -9,17 +13,17 @@ public class Bullet : MonoBehaviour
 
     [Header("Bullet Hole")]
     public GameObject impactPrefab;
-    public float impactLifetime = 10f;
+    [Min(0f)] public float impactLifetime = 10f;
 
     [Header("Bullet Settings")]
-    public float speed = 60f;
-    public float lifeTime = 5f;
-    public float hitRadius = 0.08f;
+    [Min(0.1f)] public float speed = 60f;
+    [Min(0.1f)] public float lifeTime = 5f;
+    [Min(0.001f)] public float hitRadius = 0.08f;
 
     private float damage;
     private Vector3 targetPoint;
     private Rigidbody rb;
-
+    private Transform owner;
     private bool initialized;
     private bool hasHit;
 
@@ -29,17 +33,24 @@ public class Bullet : MonoBehaviour
 
         rb.useGravity = false;
         rb.isKinematic = true;
-
         rb.collisionDetectionMode =
             CollisionDetectionMode.ContinuousSpeculative;
 
-        hitmarker = FindFirstObjectByType<Hitmarker>();
+        if (hitmarker == null)
+            hitmarker = FindFirstObjectByType<Hitmarker>();
     }
 
-    public void Initialize(Vector3 target, float bulletDamage)
+    /// <summary>
+    /// Initialisiert das Projektil mit Ziel, Schaden und Besitzer.
+    /// </summary>
+    public void Initialize(
+        Vector3 target,
+        float bulletDamage,
+        Transform bulletOwner = null)
     {
         targetPoint = target;
         damage = bulletDamage;
+        owner = bulletOwner;
         initialized = true;
 
         Destroy(gameObject, lifeTime);
@@ -50,9 +61,8 @@ public class Bullet : MonoBehaviour
         if (!initialized || hasHit)
             return;
 
-        Vector3 direction = targetPoint - rb.position;
-
-        float remainingDistance = direction.magnitude;
+        Vector3 toTarget = targetPoint - rb.position;
+        float remainingDistance = toTarget.magnitude;
 
         if (remainingDistance <= hitRadius)
         {
@@ -60,67 +70,92 @@ public class Bullet : MonoBehaviour
             return;
         }
 
-        direction.Normalize();
+        Vector3 direction = toTarget / remainingDistance;
 
-        float distance = Mathf.Min(
+        float travelDistance = Mathf.Min(
             speed * Time.fixedDeltaTime,
             remainingDistance
         );
 
-        if (Physics.SphereCast(
+        RaycastHit[] hits = Physics.SphereCastAll(
             rb.position,
             hitRadius,
             direction,
-            out RaycastHit hit,
-            distance,
+            travelDistance,
             Physics.DefaultRaycastLayers,
-            QueryTriggerInteraction.Ignore))
+            QueryTriggerInteraction.Ignore
+        );
+
+        System.Array.Sort(
+            hits,
+            (a, b) => a.distance.CompareTo(b.distance)
+        );
+
+        foreach (RaycastHit hit in hits)
         {
-            hasHit = true;
-
-            // Player getroffen
-            PlayerLife playerLife =
-                hit.collider.GetComponentInParent<PlayerLife>();
-
-            if (playerLife != null)
+            // Besitzer und dessen Child-Objekte ignorieren.
+            if (owner != null && hit.collider.transform.root == owner.root)
             {
-                playerLife.TakeDamage(damage);
-
-                Destroy(gameObject);
-                return;
+                continue;
             }
 
-            // Enemy getroffen
-            Enemy enemy =
-                hit.collider.GetComponentInParent<Enemy>();
+            HandleHit(hit);
+            return;
+        }
 
-            if (enemy != null)
-            {
-                enemy.TakeDamage(damage);
+        rb.MovePosition(rb.position + direction * travelDistance);
+    }
 
-                if (hitmarker != null)
-                    hitmarker.ShowHitmarker();
+    private void HandleHit(RaycastHit hit)
+    {
+        hasHit = true;
 
-                Destroy(gameObject);
-                return;
-            }
+        PlayerLife playerLife =
+            hit.collider.GetComponentInParent<PlayerLife>();
 
-            // Andere Objekte: Bullet Hole erzeugen
-            if (impactPrefab != null)
-            {
-                GameObject bulletHole = Instantiate(
-                    impactPrefab,
-                    hit.point + hit.normal * 0.001f,
-                    Quaternion.LookRotation(-hit.normal)
-                );
+        if (playerLife != null)
+        {
+            playerLife.TakeDamage(damage);
+            Destroy(gameObject);
+            return;
+        }
 
-                Destroy(bulletHole, impactLifetime);
-            }
+        AllyLife allyLife =
+            hit.collider.GetComponentInParent<AllyLife>();
+
+        if (allyLife != null)
+        {
+            allyLife.TakeDamage(damage);
+            Destroy(gameObject);
+            return;
+        }
+
+        Enemy enemy =
+            hit.collider.GetComponentInParent<Enemy>();
+
+        if (enemy != null)
+        {
+            enemy.TakeDamage(damage);
+
+            if (hitmarker != null)
+                hitmarker.ShowHitmarker();
 
             Destroy(gameObject);
             return;
         }
 
-        rb.MovePosition(rb.position + direction * distance);
+        // Einschlag-Effekt bei Wänden und anderen Objekten.
+        if (impactPrefab != null)
+        {
+            GameObject impact = Instantiate(
+                impactPrefab,
+                hit.point + hit.normal * 0.001f,
+                Quaternion.LookRotation(-hit.normal)
+            );
+
+            Destroy(impact, impactLifetime);
+        }
+
+        Destroy(gameObject);
     }
 }
