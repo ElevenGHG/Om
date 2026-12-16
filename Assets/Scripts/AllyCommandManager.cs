@@ -13,6 +13,18 @@ public class AllyCommandManager : MonoBehaviour
     [Min(0f)] public float commandRange = 150f;
     public LayerMask enemyLayer = ~0;
 
+    // Spieler-Objekt. Wird beim Zielen ignoriert, damit der Strahl nicht am eigenen Körper endet.
+    private Transform playerOwner;
+
+    private void Start()
+    {
+        if (playerCamera == null)
+            playerCamera = Camera.main;
+
+        if (playerCamera != null)
+            playerOwner = ShotUtility.ResolveOwner<PlayerLife>(playerCamera);
+    }
+
     private void Update()
     {
         if (Input.GetKeyDown(KeyCode.Q))
@@ -27,15 +39,18 @@ public class AllyCommandManager : MonoBehaviour
             return;
         }
 
-        Ray ray = playerCamera.ViewportPointToRay(
-            new Vector3(0.5f, 0.5f, 0f));
+        Ray ray = playerCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
 
-        if (!Physics.Raycast(
-                ray,
-                out RaycastHit hit,
+        // Spieler und Allies werden ignoriert: Ein Ally vor dem Fadenkreuz
+        // soll den Befehl nicht blockieren.
+        if (!ShotUtility.Raycast(
+                ray.origin,
+                ray.direction,
                 commandRange,
-                enemyLayer,
-                QueryTriggerInteraction.Ignore))
+                playerOwner,
+                Shooter.Player,
+                out RaycastHit hit,
+                enemyLayer))
         {
             Debug.Log("Q: Kein Gegner im Fadenkreuz getroffen.");
             return;
@@ -43,21 +58,18 @@ public class AllyCommandManager : MonoBehaviour
 
         EnemyTarget enemy = hit.collider.GetComponentInParent<EnemyTarget>();
 
-        if (enemy == null || enemy.isDead)
+        if (enemy == null || enemy.IsDead)
         {
             Debug.Log("Q: Kein gültiger Gegner getroffen.");
             return;
         }
 
         int assigned = 0;
-        Ally[] allies = FindObjectsByType<Ally>(FindObjectsSortMode.None);
+        var allies = Ally.ActiveAllies;
 
-        foreach (Ally ally in allies)
+        for (int i = 0; i < allies.Count; i++)
         {
-            if (ally == null || !ally.isActiveAndEnabled)
-                continue;
-
-            ally.SetCommandTarget(enemy.transform);
+            allies[i].SetCommandTarget(enemy);
             assigned++;
         }
 

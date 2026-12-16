@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -9,6 +10,16 @@ using UnityEngine.AI;
 [RequireComponent(typeof(NavMeshAgent))]
 public class Ally : MonoBehaviour
 {
+    private static readonly List<Ally> activeAllies = new List<Ally>();
+
+    /// <summary>
+    /// Alle aktiven Allies. Ersetzt teure FindObjectsByType-Aufrufe
+    /// (z. B. in Enemy und AllyCommandManager).
+    /// </summary>
+    public static IReadOnlyList<Ally> ActiveAllies => activeAllies;
+
+    private const int MaxDetectedColliders = 32;
+
     [Header("Aim Point")]
     public Transform aimPoint;
 
@@ -28,16 +39,28 @@ public class Ally : MonoBehaviour
     [Range(0f, 360f)] public float viewAngle = 90f;
     [Min(0f)] public float attackRange = 15f;
 
+    // Puffer für die Gegnersuche (vermeidet pro Frame ein neues Array).
+    private readonly Collider[] overlapBuffer = new Collider[MaxDetectedColliders];
+
     private NavMeshAgent agent;
     private AllyWeapon allyWeapon;
 
-    private Transform currentTarget;
-    private Transform commandTarget;
+    // Aktuelles Ziel (Befehl oder automatisch gefunden).
+    private EnemyTarget currentTarget;
+
+    // Vom Spieler per Q zugewiesenes Ziel. Hat Vorrang vor der automatischen Suche.
+    private EnemyTarget commandTarget;
 
     private bool moveToPlayer;
     private bool stayInPlace;
-    private bool hasAttackCommand;
     private bool canSeeEnemy;
+
+    /// <summary>Setzt die statische Liste zurück (relevant, wenn Domain Reload deaktiviert ist).</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        activeAllies.Clear();
+    }
 
     private void Awake()
     {
@@ -46,44 +69,67 @@ public class Ally : MonoBehaviour
 
         agent.speed = speed;
         agent.stoppingDistance = stoppingDistance;
+
+        // Fallback, falls der Spieler nicht im Inspector zugewiesen wurde (z. B. bei Prefabs).
+        if (player == null)
+        {
+            PlayerLife playerLife = FindFirstObjectByType<PlayerLife>();
+
+            if (playerLife != null)
+                player = playerLife.transform;
+        }
     }
 
+    private void OnEnable()
+    {
+        if (!activeAllies.Contains(this))
+            activeAllies.Add(this);
+    }
+
+    private void OnDisable()
+    {
+        activeAllies.Remove(this);
+    }
+
+    /// <summary>Zielpunkt für Sichtprüfungen und gegnerische Schüsse.</summary>
     public Transform GetAimPoint()
     {
         return aimPoint != null ? aimPoint : transform;
     }
 
     /// <summary>Wird vom AllyCommandManager aufgerufen.</summary>
-    public void SetCommandTarget(Transform target)
+    public void SetCommandTarget(EnemyTarget target)
     {
         if (target == null)
             return;
 
         commandTarget = target;
         currentTarget = target;
-        hasAttackCommand = true;
         moveToPlayer = false;
         stayInPlace = false;
     }
 
     private void Update()
     {
-        if (agent == null || !agent.enabled || !agent.isOnNavMesh)
+        if (!agent.enabled || !agent.isOnNavMesh)
             return;
 
         HandleInput();
 
-        if (hasAttackCommand)
+        if (commandTarget != null)
             UpdateCommandTarget();
         else
             FindEnemy();
 
-        UpdateWeaponTarget();
+        if (allyWeapon != null)
+            allyWeapon.SetTarget(currentTarget);
+
         HandleTargetOrMovement();
     }
 
     private void HandleInput()
     {
+        // F: dem Spieler folgen.
         if (Input.GetKeyDown(KeyCode.F))
         {
             ClearAttackCommand();
@@ -91,6 +137,7 @@ public class Ally : MonoBehaviour
             stayInPlace = false;
         }
 
+        // G: Position halten.
         if (Input.GetKeyDown(KeyCode.G))
         {
             ClearAttackCommand();
@@ -102,83 +149,91 @@ public class Ally : MonoBehaviour
 
     private void ClearAttackCommand()
     {
-        hasAttackCommand = false;
         commandTarget = null;
         currentTarget = null;
         canSeeEnemy = false;
 
         if (allyWeapon != null)
-            allyWeapon.StopShooting();
+            allyWeapon.ClearTarget();
     }
 
     private void UpdateCommandTarget()
     {
-        if (commandTarget == null || !commandTarget.gameObject.activeInHierarchy)
-        {
-            ClearAttackCommand();
-            return;
-        }
-
-        EnemyTarget enemy = commandTarget.GetComponent<EnemyTarget>();
-        if (enemy != null && enemy.isDead)
+        // Ziel zerstört, deaktiviert oder tot: Befehl beenden.
+        if (!IsValidTarget(commandTarget))
         {
             ClearAttackCommand();
             return;
         }
 
         currentTarget = commandTarget;
-        canSeeEnemy = HasClearShot(commandTarget);
+        canSeeEnemy = HasLineOfSight(commandTarget);
     }
 
-    private void UpdateWeaponTarget()
+    private static bool IsValidTarget(EnemyTarget target)
     {
-        if (allyWeapon == null)
-            return;
-
-        allyWeapon.SetTarget(currentTarget);
-        allyWeapon.allowShooting = false;
+        return target != null
+            && target.gameObject.activeInHierarchy
+            && !target.IsDead;
     }
 
     private void HandleTargetOrMovement()
     {
+        // Mit Ziel drehen wir uns selbst (RotateTowards). Würde der Agent parallel
+        // rotieren, kämpfen beide um die Ausrichtung.
+        agent.updateRotation = currentTarget == null;
+
         if (currentTarget == null)
         {
             HandleNormalMovement();
             return;
         }
 
-        float distance = Vector3.Distance(transform.position, currentTarget.position);
+        float distance = Vector3.Distance(transform.position, currentTarget.transform.position);
 
         if (distance <= attackRange && canSeeEnemy)
+        {
             AttackEnemy();
-        else
-            MoveTowardsEnemy();
+            return;
+        }
+
+        // "Position halten" gilt, solange kein expliziter Angriffsbefehl vorliegt.
+        // Gegner außerhalb der Reichweite werden dann nicht verfolgt.
+        if (stayInPlace && commandTarget == null)
+        {
+            StopAgent();
+            return;
+        }
+
+        MoveTowardsEnemy();
     }
 
+    /// <summary>Sucht den nächsten sichtbaren Gegner in Erkennungsreichweite.</summary>
     private void FindEnemy()
     {
         currentTarget = null;
         canSeeEnemy = false;
 
-        Collider[] colliders = Physics.OverlapSphere(
+        int count = Physics.OverlapSphereNonAlloc(
             transform.position,
             detectionRange,
+            overlapBuffer,
             enemyLayer,
             QueryTriggerInteraction.Ignore);
 
         float closestSqrDistance = float.PositiveInfinity;
 
-        foreach (Collider enemyCollider in colliders)
+        for (int i = 0; i < count; i++)
         {
-            EnemyTarget targetInfo =
-                enemyCollider.GetComponentInParent<EnemyTarget>();
+            EnemyTarget candidate = overlapBuffer[i].GetComponentInParent<EnemyTarget>();
 
-            if (targetInfo == null || targetInfo.isDead)
+            if (candidate == null || candidate.IsDead)
                 continue;
 
-            Transform candidate = targetInfo.transform;
-            float sqrDistance = (candidate.position - transform.position).sqrMagnitude;
+            float sqrDistance =
+                (candidate.transform.position - transform.position).sqrMagnitude;
 
+            // Entfernung zuerst prüfen, der Raycast der Sichtprüfung ist teurer.
             if (sqrDistance >= closestSqrDistance || !CanSeeEnemy(candidate))
                 continue;
 
@@ -188,40 +243,28 @@ public class Ally : MonoBehaviour
         }
     }
 
-    private bool CanSeeEnemy(Transform enemy)
+    /// <summary>Sichtweite, Sichtwinkel und freie Sicht zum Gegner.</summary>
+    private bool CanSeeEnemy(EnemyTarget enemy)
     {
-        if (enemy == null)
+        Vector3 toEnemy = enemy.GetAimPoint().position - GetAimPoint().position;
+
+        if (toEnemy.sqrMagnitude > viewRange * viewRange)
             return false;
 
-        Vector3 direction = enemy.position - GetAimPoint().position;
-        float distance = direction.magnitude;
-
-        if (distance > viewRange)
+        if (Vector3.Angle(transform.forward, toEnemy) > viewAngle * 0.5f)
             return false;
 
-        if (Vector3.Angle(transform.forward, direction) > viewAngle * 0.5f)
-            return false;
-
-        return !Physics.Raycast(
-            GetAimPoint().position,
-            direction.normalized,
-            distance,
-            obstacleMask,
-            QueryTriggerInteraction.Ignore);
+        return HasLineOfSight(enemy);
     }
 
-    private bool HasClearShot(Transform target)
+    /// <summary>
+    /// Prüft, ob zwischen Ally und Gegner ein Hindernis liegt.
+    /// Beide Enden verwenden den AimPoint, damit der Boden den Strahl nicht blockiert.
+    /// </summary>
+    private bool HasLineOfSight(EnemyTarget target)
     {
-        if (target == null)
-            return false;
-
-        EnemyTarget targetInfo = target.GetComponent<EnemyTarget>();
-        Vector3 destination = targetInfo != null
-            ? targetInfo.GetAimPoint().position
-            : target.position;
-
         Vector3 origin = GetAimPoint().position;
-        Vector3 direction = destination - origin;
+        Vector3 direction = target.GetAimPoint().position - origin;
         float distance = direction.magnitude;
 
         if (distance <= 0.01f)
@@ -229,7 +272,7 @@ public class Ally : MonoBehaviour
 
         return !Physics.Raycast(
             origin,
-            direction.normalized,
+            direction / distance,
             distance,
             obstacleMask,
             QueryTriggerInteraction.Ignore);
@@ -238,39 +281,25 @@ public class Ally : MonoBehaviour
     private void AttackEnemy()
     {
         StopAgent();
-        RotateTowards(currentTarget);
+        RotateTowards(currentTarget.transform);
 
         if (allyWeapon != null)
-        {
-            allyWeapon.allowShooting = true;
-            allyWeapon.Shoot();
-        }
+            allyWeapon.TryShoot();
     }
 
     private void MoveTowardsEnemy()
     {
-        if (currentTarget == null)
-            return;
-
         agent.isStopped = false;
-        agent.SetDestination(currentTarget.position);
-        RotateTowards(currentTarget);
+        agent.SetDestination(currentTarget.transform.position);
+        RotateTowards(currentTarget.transform);
     }
 
     private void HandleNormalMovement()
     {
-        if (stayInPlace)
-        {
-            StopAgent();
-        }
-        else if (moveToPlayer && player != null)
-        {
+        if (!stayInPlace && moveToPlayer && player != null)
             FollowPlayer();
-        }
         else
-        {
             StopAgent();
-        }
     }
 
     private void FollowPlayer()
@@ -299,9 +328,6 @@ public class Ally : MonoBehaviour
 
     private void RotateTowards(Transform target)
     {
-        if (target == null)
-            return;
-
         Vector3 direction = target.position - transform.position;
         direction.y = 0f;
 
@@ -309,6 +335,7 @@ public class Ally : MonoBehaviour
             return;
 
         Quaternion rotation = Quaternion.LookRotation(direction);
+
         transform.rotation = Quaternion.Slerp(
             transform.rotation,
             rotation,

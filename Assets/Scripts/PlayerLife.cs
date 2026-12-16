@@ -1,11 +1,10 @@
-
-using UnityEngine;
-using UnityEngine.UI;
 using TMPro;
+using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.InputSystem;
-using UnityEditor;
 
+/// <summary>
+/// Verwaltet Lebenspunkte, Treffer-Sounds, Lebensanzeige und Game Over des Spielers.
+/// </summary>
 public class PlayerLife : MonoBehaviour
 {
     [Header("Hurt Sounds")]
@@ -13,8 +12,7 @@ public class PlayerLife : MonoBehaviour
     public AudioSource playerAudio;
 
     [Header("Health")]
-    public float maxHealth = 100f;
-    private float currentHealth;
+    [Min(1f)] public float maxHealth = 100f;
 
     [Header("Health UI")]
     public TMP_Text healthText;
@@ -23,16 +21,21 @@ public class PlayerLife : MonoBehaviour
     public GameObject gameOverPanel;
     public TMP_Text gameOverText;
 
+    private float currentHealth;
+
     public float CurrentHealth => currentHealth;
     public bool IsDead { get; private set; }
 
-    private void Start()
+    private void Awake()
     {
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
-
+        // Schon in Awake setzen, damit andere Scripts in ihrem Start() gültige Werte lesen.
         currentHealth = maxHealth;
         IsDead = false;
+    }
+
+    private void Start()
+    {
+        LockCursor();
 
         Time.timeScale = 1f;
 
@@ -44,30 +47,30 @@ public class PlayerLife : MonoBehaviour
 
     public void TakeDamage(float damage)
     {
-        if (IsDead)
+        if (IsDead || damage <= 0f)
             return;
 
-        // Zufälligen Hurt Sound abspielen
-        if (playerAudio != null && hitSounds.Length > 0)
-        {
-            AudioClip randomHitSound =
-                hitSounds[Random.Range(0, hitSounds.Length)];
+        PlayHurtSound();
 
-            if (randomHitSound != null)
-                playerAudio.PlayOneShot(randomHitSound);
-        }
-
-        currentHealth -= damage;
-        currentHealth = Mathf.Clamp(currentHealth, 0f, maxHealth);
+        currentHealth = Mathf.Clamp(currentHealth - damage, 0f, maxHealth);
 
         UpdateHealthUI();
 
         Debug.Log("Player Health: " + currentHealth);
 
         if (currentHealth <= 0f)
-        {
             Die();
-        }
+    }
+
+    private void PlayHurtSound()
+    {
+        if (playerAudio == null || hitSounds == null || hitSounds.Length == 0)
+            return;
+
+        AudioClip randomHitSound = hitSounds[Random.Range(0, hitSounds.Length)];
+
+        if (randomHitSound != null)
+            playerAudio.PlayOneShot(randomHitSound);
     }
 
     private void UpdateHealthUI()
@@ -83,6 +86,7 @@ public class PlayerLife : MonoBehaviour
     {
         IsDead = true;
 
+        // Maus freigeben, damit der Spieler im Game-Over-Menü klicken kann.
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
 
@@ -94,19 +98,23 @@ public class PlayerLife : MonoBehaviour
         if (gameOverText != null)
             gameOverText.text = "GAME OVER";
 
-        // Spiel pausieren
+        // Spiel pausieren.
         Time.timeScale = 0f;
     }
 
+    /// <summary>Lädt die aktuelle Szene neu (z. B. per Button im Game-Over-Menü).</summary>
     public void Restart()
     {
         Time.timeScale = 1f;
 
+        LockCursor();
+
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    private static void LockCursor()
+    {
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
-
-        SceneManager.LoadScene(
-            SceneManager.GetActiveScene().buildIndex
-        );
     }
 }

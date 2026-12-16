@@ -1,13 +1,20 @@
-
 using UnityEngine;
 
 /// <summary>
 /// Projektil mit kontinuierlicher SphereCast-Trefferprüfung.
-/// Ignoriert den Besitzer inklusive aller Child-Collider.
+/// Ignoriert den Besitzer (inkl. aller Child-Collider) und befreundete Ziele
+/// (siehe ShotUtility.FriendlyFire).
 /// </summary>
 [RequireComponent(typeof(Rigidbody))]
 public class Bullet : MonoBehaviour
 {
+    // Wird einmal gesucht und geteilt. Ein Prefab kann keine Szenen-Referenz speichern,
+    // ohne Cache würde sonst jedes Projektil die Szene durchsuchen.
+    private static Hitmarker sceneHitmarker;
+
+    // Wiederverwendeter Puffer für die Trefferprüfung (kein Garbage pro Frame).
+    private static readonly RaycastHit[] hitBuffer = new RaycastHit[16];
+
     [Header("UI")]
     public Hitmarker hitmarker;
 
@@ -24,6 +31,7 @@ public class Bullet : MonoBehaviour
     private Vector3 targetPoint;
     private Rigidbody rb;
     private Transform owner;
+    private Shooter shooter;
     private bool initialized;
     private bool hasHit;
 
@@ -31,26 +39,24 @@ public class Bullet : MonoBehaviour
     {
         rb = GetComponent<Rigidbody>();
 
+        // Die Bewegung und Trefferprüfung erfolgen manuell in FixedUpdate.
         rb.useGravity = false;
         rb.isKinematic = true;
-        rb.collisionDetectionMode =
-            CollisionDetectionMode.ContinuousSpeculative;
-
-        if (hitmarker == null)
-            hitmarker = FindFirstObjectByType<Hitmarker>();
     }
 
     /// <summary>
-    /// Initialisiert das Projektil mit Ziel, Schaden und Besitzer.
+    /// Initialisiert das Projektil mit Ziel, Schaden, Besitzer und Schützentyp.
     /// </summary>
     public void Initialize(
         Vector3 target,
         float bulletDamage,
-        Transform bulletOwner = null)
+        Transform bulletOwner,
+        Shooter bulletShooter)
     {
         targetPoint = target;
         damage = bulletDamage;
         owner = bulletOwner;
+        shooter = bulletShooter;
         initialized = true;
 
         Destroy(gameObject, lifeTime);
@@ -61,9 +67,11 @@ public class Bullet : MonoBehaviour
         if (!initialized || hasHit)
             return;
 
-        Vector3 toTarget = targetPoint - rb.position;
+        Vector3 position = rb.position;
+        Vector3 toTarget = targetPoint - position;
         float remainingDistance = toTarget.magnitude;
 
+        // Zielpunkt erreicht, ohne etwas zu treffen (z. B. Schuss ins Leere).
         if (remainingDistance <= hitRadius)
         {
             Destroy(gameObject);
@@ -72,90 +80,143 @@ public class Bullet : MonoBehaviour
 
         Vector3 direction = toTarget / remainingDistance;
 
+        // Nie über den Zielpunkt hinausfliegen.
         float travelDistance = Mathf.Min(
             speed * Time.fixedDeltaTime,
-            remainingDistance
-        );
+            remainingDistance);
 
-        RaycastHit[] hits = Physics.SphereCastAll(
-            rb.position,
-            hitRadius,
-            direction,
-            travelDistance,
-            Physics.DefaultRaycastLayers,
-            QueryTriggerInteraction.Ignore
-        );
-
-        System.Array.Sort(
-            hits,
-            (a, b) => a.distance.CompareTo(b.distance)
-        );
-
-        foreach (RaycastHit hit in hits)
+        if (TryFindHit(position, direction, travelDistance, out RaycastHit hit))
         {
-            // Besitzer und dessen Child-Objekte ignorieren.
-            if (owner != null && hit.collider.transform.root == owner.root)
-            {
-                continue;
-            }
-
             HandleHit(hit);
             return;
         }
 
-        rb.MovePosition(rb.position + direction * travelDistance);
+        rb.MovePosition(position + direction * travelDistance);
+    }
+
+    /// <summary>
+    /// Sucht den nächsten gültigen Treffer auf dem Flugweg.
+    /// Besitzer und befreundete Ziele werden übersprungen.
+    /// </summary>
+    private bool TryFindHit(
+        Vector3 origin,
+        Vector3 direction,
+        float distance,
+        out RaycastHit result)
+    {
+        int count = Physics.SphereCastNonAlloc(
+            origin,
+            hitRadius,
+            direction,
+            hitBuffer,
+            distance,
+            Physics.DefaultRaycastLayers,
+            QueryTriggerInteraction.Ignore);
+
+        result = default;
+        float nearestDistance = float.PositiveInfinity;
+        bool found = false;
+
+        for (int i = 0; i < count; i++)
+        {
+            RaycastHit candidate = hitBuffer[i];
+
+            // Günstige Prüfung zuerst, teure Komponenten-Suche zuletzt.
+            if (candidate.distance >= nearestDistance)
+                continue;
+
+            Collider candidateCollider = candidate.collider;
+
+            if (owner != null && candidateCollider.transform.IsChildOf(owner))
+                continue;
+
+            if (ShotUtility.IsFriendly(candidateCollider, shooter))
+                continue;
+
+            nearestDistance = candidate.distance;
+            result = candidate;
+            found = true;
+        }
+
+        return found;
     }
 
     private void HandleHit(RaycastHit hit)
     {
         hasHit = true;
 
-        PlayerLife playerLife =
-            hit.collider.GetComponentInParent<PlayerLife>();
+        if (!TryApplyDamage(hit.collider))
+            SpawnImpact(hit);
+
+        Destroy(gameObject);
+    }
+
+    /// <summary>Verursacht Schaden, falls ein Spieler, Ally oder Gegner getroffen wurde.</summary>
+    private bool TryApplyDamage(Collider target)
+    {
+        PlayerLife playerLife = target.GetComponentInParent<PlayerLife>();
 
         if (playerLife != null)
         {
             playerLife.TakeDamage(damage);
-            Destroy(gameObject);
-            return;
+            return true;
         }
 
-        AllyLife allyLife =
-            hit.collider.GetComponentInParent<AllyLife>();
+        AllyLife allyLife = target.GetComponentInParent<AllyLife>();
 
         if (allyLife != null)
         {
             allyLife.TakeDamage(damage);
-            Destroy(gameObject);
-            return;
+            return true;
         }
 
-        Enemy enemy =
-            hit.collider.GetComponentInParent<Enemy>();
+        Enemy enemy = target.GetComponentInParent<Enemy>();
 
         if (enemy != null)
         {
             enemy.TakeDamage(damage);
 
-            if (hitmarker != null)
-                hitmarker.ShowHitmarker();
+            // Der Hitmarker gehört nur zu Schüssen des Spielers selbst.
+            if (shooter == Shooter.Player)
+                ShowHitmarker();
 
-            Destroy(gameObject);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Einschlag-Effekt (Einschussloch) an Wänden und anderen Objekten.</summary>
+    private void SpawnImpact(RaycastHit hit)
+    {
+        if (impactPrefab == null)
             return;
-        }
 
-        // Einschlag-Effekt bei Wänden und anderen Objekten.
-        if (impactPrefab != null)
+        // Startet der Cast bereits im Collider, liefert Unity distance = 0 und point = (0,0,0).
+        // Dann ist die eigene Position der beste verfügbare Einschlagpunkt.
+        Vector3 point = hit.distance <= 0f ? rb.position : hit.point;
+
+        GameObject impact = Instantiate(
+            impactPrefab,
+            point + hit.normal * 0.001f,
+            Quaternion.LookRotation(-hit.normal));
+
+        Destroy(impact, impactLifetime);
+    }
+
+    private void ShowHitmarker()
+    {
+        Hitmarker marker = hitmarker;
+
+        if (marker == null)
         {
-            GameObject impact = Instantiate(
-                impactPrefab,
-                hit.point + hit.normal * 0.001f,
-                Quaternion.LookRotation(-hit.normal)
-            );
+            if (sceneHitmarker == null)
+                sceneHitmarker = FindFirstObjectByType<Hitmarker>();
 
-            Destroy(impact, impactLifetime);
+            marker = sceneHitmarker;
         }
 
-        Destroy(gameObject);
+        if (marker != null)
+            marker.ShowHitmarker();
     }
 }

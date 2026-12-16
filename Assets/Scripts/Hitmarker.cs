@@ -1,30 +1,40 @@
-
-using UnityEngine;
 using System.Collections;
+using UnityEngine;
 
+/// <summary>
+/// Kurzes Aufblitzen und Ausblenden eines Treffer-Indikators im HUD.
+/// </summary>
 public class Hitmarker : MonoBehaviour
 {
+    [Header("References")]
     public CanvasGroup canvasGroup;
 
-    public float showDuration = 0.15f;
-    public float fadeDuration = 0.15f;
+    [Header("Timing")]
+    [Min(0f)] public float showDuration = 0.15f;
+    [Min(0.01f)] public float fadeDuration = 0.15f;
 
     private Coroutine hitCoroutine;
 
-    void Start()
+    private void Awake()
     {
-        canvasGroup.alpha = 0f;
+        // In Awake statt Start: Der Hitmarker ist unsichtbar, bevor ihn irgendein Script nutzt.
+        if (canvasGroup != null)
+            canvasGroup.alpha = 0f;
     }
 
+    /// <summary>Zeigt den Hitmarker an. Ein laufender Effekt wird neu gestartet.</summary>
     public void ShowHitmarker()
     {
+        if (canvasGroup == null || !isActiveAndEnabled)
+            return;
+
         if (hitCoroutine != null)
             StopCoroutine(hitCoroutine);
 
         hitCoroutine = StartCoroutine(HitAnimation());
     }
 
-    IEnumerator HitAnimation()
+    private IEnumerator HitAnimation()
     {
         canvasGroup.alpha = 1f;
 
@@ -35,10 +45,7 @@ public class Hitmarker : MonoBehaviour
         while (timer < fadeDuration)
         {
             timer += Time.deltaTime;
-
-            canvasGroup.alpha =
-                Mathf.Lerp(1f, 0f, timer / fadeDuration);
-
+            canvasGroup.alpha = Mathf.Lerp(1f, 0f, timer / fadeDuration);
             yield return null;
         }
 

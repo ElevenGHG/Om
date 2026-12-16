@@ -7,6 +7,9 @@ using UnityEngine.AI;
 [DisallowMultipleComponent]
 public class AllyLife : MonoBehaviour
 {
+    // Verzögerung, bevor das Objekt nach dem Tod zerstört wird.
+    private const float DestroyDelay = 1f;
+
     [Header("Health")]
     [Min(1f)] public float maxHealth = 100f;
 
@@ -46,6 +49,8 @@ public class AllyLife : MonoBehaviour
 
         IsDead = true;
 
+        // Deaktiviert die KI. Dadurch trägt sich der Ally auch aus Ally.ActiveAllies aus
+        // und wird von Gegnern nicht mehr als Ziel gewählt.
         if (ally != null)
             ally.enabled = false;
 
@@ -62,11 +67,20 @@ public class AllyLife : MonoBehaviour
 
         if (weapon != null)
         {
-            weapon.StopShooting();
+            weapon.ClearTarget();
             weapon.enabled = false;
         }
 
+        // Bis zur Zerstörung sollen Projektile nicht mehr an der Leiche hängen bleiben.
+        DisableColliders();
+
         Debug.Log($"{name} ist besiegt!");
-        Destroy(gameObject, 1f);
+        Destroy(gameObject, DestroyDelay);
+    }
+
+    private void DisableColliders()
+    {
+        foreach (Collider col in GetComponentsInChildren<Collider>())
+            col.enabled = false;
     }
 }

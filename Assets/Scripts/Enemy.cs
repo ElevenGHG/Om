@@ -1,6 +1,8 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using UnityEngine.Serialization;
 
 /// <summary>
 /// Gegner-KI mit Patrouillenbewegung, Sichtfeld, Verfolgung,
@@ -10,13 +12,34 @@ using UnityEngine.AI;
 [RequireComponent(typeof(EnemyTarget))]
 public class Enemy : MonoBehaviour
 {
+    private static readonly List<Enemy> activeEnemies = new List<Enemy>();
+
+    // Augenhöhe über dem Pivot für Sichtprüfungen.
+    private const float EyeHeight = 1f;
+
+    // Zielhöhe auf den Spieler, falls kein AimPoint an der EnemyWeapon gesetzt ist.
+    private const float PlayerAimHeight = 1.2f;
+
+    // Beim Patrouillieren muss der Agent das Ziel wirklich erreichen. Mit dem Angriffsradius
+    // als Stoppdistanz würde jeder Patrouillenpunkt sofort als "erreicht" gelten.
+    private const float PatrolStoppingDistance = 0.5f;
+    private const float InvestigateStoppingDistance = 1f;
+    private const float StrafeStoppingDistance = 0.1f;
+
+    // Wartezeit, bevor nach einem fehlgeschlagenen Strafe-Punkt ein neuer gesucht wird.
+    private const float StrafeRetryDelay = 0.3f;
+
+    // Zusätzlicher Suchradius auf dem NavMesh beim Respawn.
+    private const float RespawnNavMeshPadding = 2f;
+
     [Header("References")]
     public Transform player;
     public LayerMask obstacleMask;
 
     [Header("Movement")]
     [Min(0f)] public float speed = 3f;
-    [Min(0f)] public float randomwalkRange = 10f;
+    [FormerlySerializedAs("randomwalkRange")]
+    [Min(0f)] public float randomWalkRange = 10f;
     [Min(0f)] public float rotationSpeed = 5f;
 
     [Header("Strafing")]
@@ -64,8 +87,21 @@ public class Enemy : MonoBehaviour
 
     private Transform currentAllyTarget;
 
-    private Collider[] cachedColliders;
-    private Renderer[] cachedRenderers;
+    // Collider/Renderer samt Ausgangszustand. Beim Respawn darf nur wieder aktiviert werden,
+    // was vorher aktiv war (z. B. bewusst deaktivierte Trigger oder versteckte Meshes).
+    private Collider[] colliders;
+    private bool[] colliderInitialStates;
+    private Renderer[] renderers;
+    private bool[] rendererInitialStates;
+
+    private Vector3 EyePosition => transform.position + Vector3.up * EyeHeight;
+
+    /// <summary>Setzt die statische Liste zurück (relevant, wenn Domain Reload deaktiviert ist).</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        activeEnemies.Clear();
+    }
 
     private void Awake()
     {
@@ -73,8 +109,7 @@ public class Enemy : MonoBehaviour
         enemyWeapon = GetComponentInChildren<EnemyWeapon>();
         enemyTarget = GetComponent<EnemyTarget>();
 
-        cachedColliders = GetComponentsInChildren<Collider>(true);
-        cachedRenderers = GetComponentsInChildren<Renderer>(true);
+        CacheCollidersAndRenderers();
 
         health = maxHealth;
         spawnPosition = transform.position;
@@ -82,13 +117,33 @@ public class Enemy : MonoBehaviour
         agent.speed = speed;
         agent.stoppingDistance = attackRange;
 
+        // Fallback, falls der Spieler nicht im Inspector zugewiesen wurde (z. B. bei Prefabs).
+        if (player == null)
+        {
+            PlayerLife playerLife = FindFirstObjectByType<PlayerLife>();
+
+            if (playerLife != null)
+                player = playerLife.transform;
+        }
+
         if (enemyWeapon != null)
             enemyWeapon.player = player;
     }
 
+    private void OnEnable()
+    {
+        if (!activeEnemies.Contains(this))
+            activeEnemies.Add(this);
+    }
+
+    private void OnDisable()
+    {
+        activeEnemies.Remove(this);
+    }
+
     private void Update()
     {
-        if (isDead || agent == null || !agent.enabled || !agent.isOnNavMesh)
+        if (isDead || !agent.enabled || !agent.isOnNavMesh)
             return;
 
         if (player == null)
@@ -99,8 +154,7 @@ public class Enemy : MonoBehaviour
         // Allies haben Vorrang, sofern sich einer in Reichweite und Sicht befindet.
         Ally nearestAlly = FindNearestVisibleAlly();
 
-        if (nearestAlly != null &&
-            Vector3.Distance(transform.position, nearestAlly.transform.position) <= attackRange)
+        if (nearestAlly != null)
         {
             AttackAlly(nearestAlly);
             return;
@@ -110,7 +164,7 @@ public class Enemy : MonoBehaviour
 
         float playerDistance = Vector3.Distance(transform.position, player.position);
 
-        if (playerDistance <= attackRange && canSeePlayer)
+        if (canSeePlayer && playerDistance <= attackRange)
         {
             AttackPlayer();
             return;
@@ -119,6 +173,15 @@ public class Enemy : MonoBehaviour
         MoveOrPatrol();
     }
 
+    // ---------------------------------------------------------------------
+    // Wahrnehmung
+    // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// Aktualisiert, ob und wo der Gegner den Spieler wahrnimmt.
+    /// Der Spieler wird gesehen, in Nahbereich "gehört" (auch durch Wände)
+    /// oder ist durch einen Treffer dauerhaft bekannt (Aggro).
+    /// </summary>
     private void UpdatePlayerAwareness()
     {
         float distance = Vector3.Distance(transform.position, player.position);
@@ -133,6 +196,7 @@ public class Enemy : MonoBehaviour
         }
         else if (knowsPlayerPosition)
         {
+            // Spieler verloren: noch eine Weile zur letzten bekannten Position laufen.
             investigateTimer -= Time.deltaTime;
 
             if (investigateTimer <= 0f)
@@ -147,21 +211,96 @@ public class Enemy : MonoBehaviour
         }
     }
 
+    private bool CanSeePlayer()
+    {
+        Vector3 origin = EyePosition;
+        Vector3 direction = GetPlayerAimPosition() - origin;
+        float distance = direction.magnitude;
+
+        if (distance > viewRange)
+            return false;
+
+        if (distance < 0.01f)
+            return true;
+
+        if (Vector3.Angle(transform.forward, direction) > viewAngle * 0.5f)
+            return false;
+
+        return !Physics.Raycast(
+            origin,
+            direction / distance,
+            distance,
+            obstacleMask,
+            QueryTriggerInteraction.Ignore);
+    }
+
+    /// <summary>
+    /// Zielpunkt auf dem Spieler. Entspricht dem Punkt, auf den die EnemyWeapon schießt,
+    /// damit Sicht- und Schusslinie übereinstimmen (ein Raycast zu den Füßen würde sonst
+    /// vom Boden blockiert werden).
+    /// </summary>
+    private Vector3 GetPlayerAimPosition()
+    {
+        if (enemyWeapon != null && enemyWeapon.playerAimPoint != null)
+            return enemyWeapon.playerAimPoint.position;
+
+        return player.position + Vector3.up * PlayerAimHeight;
+    }
+
+    /// <summary>Nächster Ally in Angriffsreichweite mit freier Sicht (oder null).</summary>
+    private Ally FindNearestVisibleAlly()
+    {
+        IReadOnlyList<Ally> allies = Ally.ActiveAllies;
+
+        Vector3 origin = EyePosition;
+        float closestSqrDistance = attackRange * attackRange;
+        Ally nearest = null;
+
+        // for statt foreach, damit pro Frame kein Enumerator-Garbage entsteht.
+        for (int i = 0; i < allies.Count; i++)
+        {
+            Ally ally = allies[i];
+            Vector3 direction = ally.GetAimPoint().position - origin;
+            float sqrDistance = direction.sqrMagnitude;
+
+            if (sqrDistance >= closestSqrDistance)
+                continue;
+
+            float distance = Mathf.Sqrt(sqrDistance);
+
+            bool blocked = distance > 0.01f && Physics.Raycast(
+                origin,
+                direction / distance,
+                distance,
+                obstacleMask,
+                QueryTriggerInteraction.Ignore);
+
+            if (blocked)
+                continue;
+
+            closestSqrDistance = sqrDistance;
+            nearest = ally;
+        }
+
+        return nearest;
+    }
+
+    // ---------------------------------------------------------------------
+    // Angriff
+    // ---------------------------------------------------------------------
+
     private void AttackAlly(Ally ally)
     {
-        if (ally == null)
-            return;
-
         currentAllyTarget = ally.transform;
+
+        StopAgent();
+        RotateTowards(currentAllyTarget);
 
         if (enemyWeapon != null)
         {
             enemyWeapon.SetTarget(currentAllyTarget);
-            enemyWeapon.Shoot();
+            enemyWeapon.TryShoot();
         }
-
-        StopAgent();
-        RotateTowards(currentAllyTarget);
     }
 
     private void AttackPlayer()
@@ -169,54 +308,22 @@ public class Enemy : MonoBehaviour
         if (enemyWeapon != null)
         {
             enemyWeapon.SetTarget(player);
-            enemyWeapon.Shoot();
+            enemyWeapon.TryShoot();
         }
 
         StrafeAroundPlayer();
     }
 
-    private void MoveOrPatrol()
-    {
-        strafeTimer = 0f;
-        agent.speed = speed;
-        agent.stoppingDistance = attackRange;
-        agent.updateRotation = true;
-
-        if (walkToPlayer)
-        {
-            agent.isStopped = false;
-
-            if (canSeePlayer || isAggro)
-            {
-                agent.updateRotation = false;
-                agent.SetDestination(player.position);
-                RotateTowards(player);
-            }
-            else
-            {
-                agent.SetDestination(lastKnownPlayerPosition);
-            }
-
-            hasRandomPoint = false;
-            return;
-        }
-
-        if (!hasRandomPoint ||
-            (!agent.pathPending && agent.remainingDistance <= agent.stoppingDistance))
-        {
-            SetRandomDestination();
-        }
-    }
-
+    /// <summary>Weicht beim Schießen seitlich aus und wechselt regelmäßig die Richtung.</summary>
     private void StrafeAroundPlayer()
     {
-        if (player == null || !agent.isOnNavMesh)
+        if (!agent.isOnNavMesh)
             return;
 
         agent.isStopped = false;
         agent.updateRotation = false;
         agent.speed = strafeSpeed;
-        agent.stoppingDistance = 0.1f;
+        agent.stoppingDistance = StrafeStoppingDistance;
 
         RotateTowards(player);
 
@@ -234,6 +341,7 @@ public class Enemy : MonoBehaviour
             return;
 
         toPlayer.Normalize();
+
         Vector3 sideDirection = Vector3.Cross(Vector3.up, toPlayer) * strafeDirection;
         Vector3 desiredPosition = transform.position + sideDirection * strafeDistance;
 
@@ -247,19 +355,68 @@ public class Enemy : MonoBehaviour
         }
         else
         {
-            strafeTimer = 0.3f;
+            // Kein begehbarer Punkt: bald erneut versuchen.
+            strafeTimer = StrafeRetryDelay;
         }
+    }
+
+    // ---------------------------------------------------------------------
+    // Bewegung
+    // ---------------------------------------------------------------------
+
+    private void MoveOrPatrol()
+    {
+        strafeTimer = 0f;
+        agent.speed = speed;
+
+        if (walkToPlayer)
+        {
+            agent.isStopped = false;
+            hasRandomPoint = false;
+
+            if (canSeePlayer)
+            {
+                // Spieler im Blick: bis auf Angriffsreichweite annähern und dabei zielen.
+                agent.stoppingDistance = attackRange;
+                agent.updateRotation = false;
+                agent.SetDestination(player.position);
+                RotateTowards(player);
+            }
+            else
+            {
+                // Spieler nicht sichtbar: zur letzten bekannten Position laufen.
+                // Mit kleiner Stoppdistanz, sonst bliebe der Gegner schon weit vorher
+                // (z. B. hinter einer Wand) stehen.
+                agent.stoppingDistance = InvestigateStoppingDistance;
+                agent.updateRotation = true;
+                agent.SetDestination(lastKnownPlayerPosition);
+            }
+
+            return;
+        }
+
+        // Patrouille: zufälligen Punkt ansteuern, nach Ankunft den nächsten wählen.
+        agent.stoppingDistance = PatrolStoppingDistance;
+        agent.updateRotation = true;
+
+        if (!hasRandomPoint || HasReachedDestination())
+            SetRandomDestination();
+    }
+
+    private bool HasReachedDestination()
+    {
+        return !agent.pathPending && agent.remainingDistance <= agent.stoppingDistance;
     }
 
     private void SetRandomDestination()
     {
         Vector3 candidate = transform.position +
-                            Random.insideUnitSphere * randomwalkRange;
+                            Random.insideUnitSphere * randomWalkRange;
 
         if (NavMesh.SamplePosition(
                 candidate,
                 out NavMeshHit hit,
-                randomwalkRange,
+                randomWalkRange,
                 agent.areaMask))
         {
             agent.isStopped = false;
@@ -272,63 +429,59 @@ public class Enemy : MonoBehaviour
         }
     }
 
-    private Ally FindNearestVisibleAlly()
+    private void StopAgent()
     {
-        // Diese Suche läuft einmal pro Update. Für sehr viele Allies sollte
-        // später ein zentraler Ziel-Manager oder ein Suchintervall verwendet werden.
-        Ally[] allies = FindObjectsByType<Ally>(FindObjectsSortMode.None);
+        if (!agent.enabled || !agent.isOnNavMesh)
+            return;
 
-        Ally nearest = null;
-        float closestSqrDistance = viewRange * viewRange;
-
-        foreach (Ally ally in allies)
-        {
-            if (ally == null || !ally.isActiveAndEnabled)
-                continue;
-
-            Vector3 direction = ally.transform.position - (transform.position + Vector3.up);
-            float sqrDistance = direction.sqrMagnitude;
-
-            if (sqrDistance >= closestSqrDistance)
-                continue;
-
-            float distance = Mathf.Sqrt(sqrDistance);
-
-            if (Physics.Raycast(
-                    transform.position + Vector3.up,
-                    direction / distance,
-                    distance,
-                    obstacleMask,
-                    QueryTriggerInteraction.Ignore))
-                continue;
-
-            closestSqrDistance = sqrDistance;
-            nearest = ally;
-        }
-
-        return nearest;
+        agent.isStopped = true;
+        agent.ResetPath();
     }
 
+    private void RotateTowards(Transform target)
+    {
+        if (target == null)
+            return;
+
+        Vector3 direction = target.position - transform.position;
+        direction.y = 0f;
+
+        if (direction.sqrMagnitude < 0.001f)
+            return;
+
+        Quaternion desiredRotation = Quaternion.LookRotation(direction);
+
+        transform.rotation = Quaternion.Slerp(
+            transform.rotation,
+            desiredRotation,
+            rotationSpeed * Time.deltaTime);
+    }
+
+    // ---------------------------------------------------------------------
+    // Alarm, Schaden, Tod, Respawn
+    // ---------------------------------------------------------------------
+
+    /// <summary>Teilt Gegnern in Alarmreichweite die Position des Spielers mit.</summary>
     private void AlertOtherEnemies()
     {
         if (player == null)
             return;
 
-        Enemy[] enemies = FindObjectsByType<Enemy>(FindObjectsSortMode.None);
-
-        foreach (Enemy enemy in enemies)
+        for (int i = 0; i < activeEnemies.Count; i++)
         {
-            if (enemy == null || enemy == this || enemy.isDead)
+            Enemy other = activeEnemies[i];
+
+            if (other == this || other.isDead)
                 continue;
 
-            if (Vector3.Distance(transform.position, enemy.transform.position) > alertRange)
+            if (Vector3.Distance(transform.position, other.transform.position) > alertRange)
                 continue;
 
-            enemy.lastKnownPlayerPosition = player.position;
-            enemy.knowsPlayerPosition = true;
-            enemy.investigateTimer = enemy.investigateTime;
-            enemy.walkToPlayer = true;
-            enemy.hasRandomPoint = false;
+            other.lastKnownPlayerPosition = player.position;
+            other.knowsPlayerPosition = true;
+            other.investigateTimer = other.investigateTime;
+            other.walkToPlayer = true;
+            other.hasRandomPoint = false;
         }
     }
 
@@ -385,24 +538,12 @@ public class Enemy : MonoBehaviour
         float maxDelay = Mathf.Max(minRespawnDelay, maxRespawnDelay);
         yield return new WaitForSeconds(Random.Range(minDelay, maxDelay));
 
-        Vector3 offset = Random.insideUnitSphere * respawnRandomRange;
-        offset.y = 0f;
-
-        Vector3 desiredSpawn = spawnPosition + offset;
-        Vector3 respawnPosition = spawnPosition;
-
-        if (NavMesh.SamplePosition(
-                desiredSpawn,
-                out NavMeshHit hit,
-                respawnRandomRange + 2f,
-                NavMesh.AllAreas))
-        {
-            respawnPosition = hit.position;
-        }
+        Vector3 respawnPosition = FindRespawnPosition();
 
         transform.position = respawnPosition;
 
         agent.enabled = true;
+
         if (!agent.Warp(respawnPosition))
             Debug.LogWarning($"Enemy '{name}' konnte nicht auf das NavMesh gesetzt werden.", this);
 
@@ -423,6 +564,7 @@ public class Enemy : MonoBehaviour
         canSeePlayer = false;
         knowsPlayerPosition = false;
         investigateTimer = 0f;
+        strafeTimer = 0f;
         hasRandomPoint = false;
         currentAllyTarget = null;
 
@@ -434,72 +576,67 @@ public class Enemy : MonoBehaviour
         agent.isStopped = false;
     }
 
+    /// <summary>Zufälliger Punkt um den Spawn auf dem NavMesh (sonst der Spawn selbst).</summary>
+    private Vector3 FindRespawnPosition()
+    {
+        Vector3 offset = Random.insideUnitSphere * respawnRandomRange;
+        offset.y = 0f;
+
+        if (NavMesh.SamplePosition(
+                spawnPosition + offset,
+                out NavMeshHit hit,
+                respawnRandomRange + RespawnNavMeshPadding,
+                NavMesh.AllAreas))
+        {
+            return hit.position;
+        }
+
+        return spawnPosition;
+    }
+
+    // ---------------------------------------------------------------------
+    // Sichtbarkeit / Collider
+    // ---------------------------------------------------------------------
+
+    private void CacheCollidersAndRenderers()
+    {
+        colliders = GetComponentsInChildren<Collider>(true);
+        colliderInitialStates = new bool[colliders.Length];
+
+        for (int i = 0; i < colliders.Length; i++)
+            colliderInitialStates[i] = colliders[i].enabled;
+
+        renderers = GetComponentsInChildren<Renderer>(true);
+        rendererInitialStates = new bool[renderers.Length];
+
+        for (int i = 0; i < renderers.Length; i++)
+            rendererInitialStates[i] = renderers[i].enabled;
+    }
+
+    /// <summary>
+    /// Deaktiviert alle Collider. Beim Aktivieren werden nur die wiederhergestellt,
+    /// die ursprünglich aktiv waren.
+    /// </summary>
     private void SetCollidersEnabled(bool state)
     {
-        foreach (Collider col in cachedColliders)
+        for (int i = 0; i < colliders.Length; i++)
         {
-            if (col != null)
-                col.enabled = state;
+            if (colliders[i] != null)
+                colliders[i].enabled = state && colliderInitialStates[i];
         }
     }
 
+    /// <summary>
+    /// Blendet alle Renderer aus. Beim Einblenden werden nur die wiederhergestellt,
+    /// die ursprünglich sichtbar waren.
+    /// </summary>
     private void SetRenderersEnabled(bool state)
     {
-        foreach (Renderer rend in cachedRenderers)
+        for (int i = 0; i < renderers.Length; i++)
         {
-            if (rend != null)
-                rend.enabled = state;
+            if (renderers[i] != null)
+                renderers[i].enabled = state && rendererInitialStates[i];
         }
-    }
-
-    private void StopAgent()
-    {
-        if (agent == null || !agent.enabled || !agent.isOnNavMesh)
-            return;
-
-        agent.isStopped = true;
-        agent.ResetPath();
-    }
-
-    private void RotateTowards(Transform target)
-    {
-        if (target == null)
-            return;
-
-        Vector3 direction = target.position - transform.position;
-        direction.y = 0f;
-
-        if (direction.sqrMagnitude < 0.001f)
-            return;
-
-        Quaternion desiredRotation = Quaternion.LookRotation(direction);
-        transform.rotation = Quaternion.Slerp(
-            transform.rotation,
-            desiredRotation,
-            rotationSpeed * Time.deltaTime);
-    }
-
-    private bool CanSeePlayer()
-    {
-        if (player == null)
-            return false;
-
-        Vector3 origin = transform.position + Vector3.up;
-        Vector3 direction = player.position - origin;
-        float distance = direction.magnitude;
-
-        if (distance > viewRange)
-            return false;
-
-        if (Vector3.Angle(transform.forward, direction) > viewAngle * 0.5f)
-            return false;
-
-        return !Physics.Raycast(
-            origin,
-            direction.normalized,
-            distance,
-            obstacleMask,
-            QueryTriggerInteraction.Ignore);
     }
 
     private void OnDrawGizmosSelected()
