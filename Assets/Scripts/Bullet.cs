@@ -127,7 +127,18 @@ public class Bullet : MonoBehaviour
 
             Collider candidateCollider = candidate.collider;
 
+            // Eigene Collider des Projektils ignorieren.
+            if (candidateCollider.transform.IsChildOf(transform))
+                continue;
+
             if (owner != null && candidateCollider.transform.IsChildOf(owner))
+                continue;
+
+            // Liegt der Startpunkt bereits in einem Collider (distance = 0), ist das kein echter
+            // Treffer auf dem Flugweg, sondern meist ein Teil des Schützen (Waffenmodell, Körper),
+            // der nicht in der Besitzer-Hierarchie liegt. Sonst bliebe das Projektil direkt an der
+            // Mündung hängen. Echte Ziele zählen weiterhin, damit Schüsse auf Nahdistanz Schaden machen.
+            if (candidate.distance <= 0f && !IsDamageable(candidateCollider))
                 continue;
 
             if (ShotUtility.IsFriendly(candidateCollider, shooter))
@@ -186,19 +197,23 @@ public class Bullet : MonoBehaviour
         return false;
     }
 
+    /// <summary>true, wenn der Collider zu einem Spieler, Ally oder Gegner gehört.</summary>
+    private static bool IsDamageable(Collider target)
+    {
+        return target.GetComponentInParent<PlayerLife>() != null
+            || target.GetComponentInParent<AllyLife>() != null
+            || target.GetComponentInParent<Enemy>() != null;
+    }
+
     /// <summary>Einschlag-Effekt (Einschussloch) an Wänden und anderen Objekten.</summary>
     private void SpawnImpact(RaycastHit hit)
     {
         if (impactPrefab == null)
             return;
 
-        // Startet der Cast bereits im Collider, liefert Unity distance = 0 und point = (0,0,0).
-        // Dann ist die eigene Position der beste verfügbare Einschlagpunkt.
-        Vector3 point = hit.distance <= 0f ? rb.position : hit.point;
-
         GameObject impact = Instantiate(
             impactPrefab,
-            point + hit.normal * 0.001f,
+            hit.point + hit.normal * 0.001f,
             Quaternion.LookRotation(-hit.normal));
 
         Destroy(impact, impactLifetime);

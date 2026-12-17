@@ -28,15 +28,30 @@ public static class ShotUtility
     private static readonly RaycastHit[] raycastBuffer = new RaycastHit[32];
 
     /// <summary>
-    /// Ermittelt das Objekt, dem eine Waffe gehört (nächste Komponente vom Typ T in der Hierarchie).
-    /// Fällt auf das Root-Objekt zurück, falls keine solche Komponente existiert.
-    /// transform.root allein ist fragil: Liegen Gegner/Allies unter einem gemeinsamen
-    /// Ordner-Objekt, würden sonst alle Geschwister als "eigener Körper" ignoriert.
+    /// Ermittelt das Objekt, dem eine Waffe gehört. Dessen gesamte Hierarchie zählt als
+    /// "eigener Körper" und wird von Projektilen ignoriert.
+    /// Normalfall: Das Root-Objekt. Dort können Collider und Komponenten an verschiedenen
+    /// Stellen liegen (z. B. Capsule am Root, PlayerLife an einem Kind-Objekt).
+    /// Ausnahme: Liegen mehrere Charaktere unter einem gemeinsamen Ordner-Objekt, würde das Root
+    /// alle Geschwister ignorieren. Dann zählt nur das Objekt mit der Komponente vom Typ T.
     /// </summary>
     public static Transform ResolveOwner<T>(Component component) where T : Component
     {
-        T ownerComponent = component.GetComponentInParent<T>(true);
-        return ownerComponent != null ? ownerComponent.transform : component.transform.root;
+        Transform root = component.transform.root;
+        T nearest = component.GetComponentInParent<T>(true);
+
+        if (nearest == null)
+            return root;
+
+        return CountCharacters(root) > 1 ? nearest.transform : root;
+    }
+
+    /// <summary>Anzahl der Spieler, Allies und Gegner unterhalb eines Objekts.</summary>
+    private static int CountCharacters(Transform root)
+    {
+        return root.GetComponentsInChildren<PlayerLife>(true).Length
+             + root.GetComponentsInChildren<Ally>(true).Length
+             + root.GetComponentsInChildren<Enemy>(true).Length;
     }
 
     /// <summary>
