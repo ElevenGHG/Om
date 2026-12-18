@@ -611,6 +611,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4e86444e241f59e4abe3a217c548ef4d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: '::'
+  cam: {fileID: 0}
 --- !u!1 &5300918555407052190
 GameObject:
   m_ObjectHideFlags: 0
@@ -749,7 +750,7 @@ MonoBehaviour:
   obstacleMask:
     serializedVersion: 2
     m_Bits: 0
-  speed: 7
+  speed: 8
   randomWalkRange: 50
   rotationSpeed: 6
   strafeDistance: 4

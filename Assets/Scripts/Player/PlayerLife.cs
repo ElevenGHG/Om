@@ -60,6 +60,14 @@ public class PlayerLife : MonoBehaviour
             Die();
     }
 
+    public void Heal(float amount)
+    {
+        if (IsDead || amount <= 0f)
+            return;
+        currentHealth = Mathf.Clamp(currentHealth + amount, 0f, maxHealth);
+        healthBar.SetHealth((int)currentHealth);
+    }
+
     private void PlayHurtSound()
     {
         if (playerAudio == null || hitSounds == null || hitSounds.Length == 0)

@@ -161,7 +161,7 @@ MonoBehaviour:
   enemyLayer:
     serializedVersion: 2
     m_Bits: 64
-  speed: 5
+  speed: 8
   stoppingDistance: 3
   rotationSpeed: 5
   detectionRange: 20
@@ -303,7 +303,6 @@ MonoBehaviour:
   audioSource: {fileID: 7985537150093096388}
   shootSound: {fileID: 8300000, guid: c7c0f5d898805524fb31120f7bc45ed8, type: 3}
   reloadSound: {fileID: 8300000, guid: a6c3e0fa3d207d14f8a9d4489e0b1ee4, type: 3}
-  allowShooting: 0
 --- !u!4 &2686289486750946115 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 452335646568851643, guid: ff57b024e49d6204a85707eaf00b7a5c, type: 3}

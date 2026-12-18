@@ -36,6 +36,7 @@ public class Enemy : MonoBehaviour
     [Header("References")]
     public Transform player;
     public LayerMask obstacleMask;
+    public PlayerLife playerLife;
 
     [Header("Movement")]
     [Min(0f)] public float speed = 3f;
@@ -118,6 +119,7 @@ public class Enemy : MonoBehaviour
 
         health = maxHealth;
         healthBar.SetMaxHealth((int)maxHealth);
+        healthBar.enemyHealthBar = true;
         spawnPosition = transform.position;
 
         agent.speed = speed;
@@ -548,6 +550,8 @@ public class Enemy : MonoBehaviour
 
         isDead = true;
         enemyTarget.MarkDead();
+
+        playerLife.Heal(10f); // Heal the player by 10 health points when the enemy dies
 
         healthBar.SetVisibility(false);
 
