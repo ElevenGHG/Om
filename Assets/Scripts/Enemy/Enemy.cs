@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Serialization;
+using UnityEngine.UI;
 
 /// <summary>
 /// Gegner-KI mit Patrouillenbewegung, Sichtfeld, Verfolgung,
@@ -59,6 +60,7 @@ public class Enemy : MonoBehaviour
 
     [Header("Health")]
     [Min(1f)] public float maxHealth = 100f;
+    public HealthBar healthBar;
 
     [Header("Respawn")]
     [Min(0f)] public float minRespawnDelay = 3f;
@@ -115,6 +117,7 @@ public class Enemy : MonoBehaviour
         CacheCollidersAndRenderers();
 
         health = maxHealth;
+        healthBar.SetMaxHealth((int)maxHealth);
         spawnPosition = transform.position;
 
         agent.speed = speed;
@@ -521,6 +524,8 @@ public class Enemy : MonoBehaviour
 
         health = Mathf.Max(0f, health - damage);
 
+        healthBar.SetHealth((int)health);
+
         // Ein Treffer versetzt den Gegner in Alarmbereitschaft.
         isAggro = true;
         walkToPlayer = true;
@@ -543,6 +548,8 @@ public class Enemy : MonoBehaviour
 
         isDead = true;
         enemyTarget.MarkDead();
+
+        healthBar.SetVisibility(false);
 
         AlertOtherEnemies();
 
@@ -585,6 +592,9 @@ public class Enemy : MonoBehaviour
 
         SetCollidersEnabled(true);
         SetRenderersEnabled(true);
+
+        healthBar.SetVisibility(true);
+        healthBar.SetMaxHealth((int)maxHealth);
 
         health = maxHealth;
         isDead = false;

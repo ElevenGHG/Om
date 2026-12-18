@@ -15,7 +15,7 @@ public class PlayerLife : MonoBehaviour
     [Min(1f)] public float maxHealth = 100f;
 
     [Header("Health UI")]
-    public TMP_Text healthText;
+    public HealthBar healthBar;
 
     [Header("Game Over UI")]
     public GameObject gameOverPanel;
@@ -42,7 +42,7 @@ public class PlayerLife : MonoBehaviour
         if (gameOverPanel != null)
             gameOverPanel.SetActive(false);
 
-        UpdateHealthUI();
+        healthBar.SetMaxHealth((int)maxHealth);
     }
 
     public void TakeDamage(float damage)
@@ -52,11 +52,9 @@ public class PlayerLife : MonoBehaviour
 
         PlayHurtSound();
 
+        healthBar.SetHealth((int)(currentHealth - damage));
+
         currentHealth = Mathf.Clamp(currentHealth - damage, 0f, maxHealth);
-
-        UpdateHealthUI();
-
-        Debug.Log("Player Health: " + currentHealth);
 
         if (currentHealth <= 0f)
             Die();
@@ -71,15 +69,6 @@ public class PlayerLife : MonoBehaviour
 
         if (randomHitSound != null)
             playerAudio.PlayOneShot(randomHitSound);
-    }
-
-    private void UpdateHealthUI()
-    {
-        if (healthText != null)
-        {
-            healthText.text = Mathf.CeilToInt(currentHealth)
-                + " / " + Mathf.CeilToInt(maxHealth) + " HP";
-        }
     }
 
     private void Die()
