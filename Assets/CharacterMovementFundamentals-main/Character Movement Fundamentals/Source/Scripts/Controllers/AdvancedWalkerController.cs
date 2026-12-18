@@ -24,6 +24,8 @@ namespace CMF
 		//Movement speed;
 		public float movementSpeed = 7f;
 
+		public float wallRunSpeed = 10f;
+
         public float sprintSpeed = 12f;
         public KeyCode sprintKey = KeyCode.LeftShift;
 

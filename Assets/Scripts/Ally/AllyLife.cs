@@ -14,6 +14,7 @@ public class AllyLife : MonoBehaviour
     [Min(1f)] public float maxHealth = 100f;
 
     public float CurrentHealth { get; private set; }
+    public HealthBar HealthBar;
     public bool IsDead { get; private set; }
 
     private Ally ally;
@@ -23,6 +24,10 @@ public class AllyLife : MonoBehaviour
     private void Awake()
     {
         CurrentHealth = maxHealth;
+
+        HealthBar.SetMaxHealth((int)maxHealth);
+
+        HealthBar.SetVisibility(true);
 
         ally = GetComponent<Ally>();
         agent = GetComponent<NavMeshAgent>();
@@ -36,7 +41,7 @@ public class AllyLife : MonoBehaviour
             return;
 
         CurrentHealth = Mathf.Max(0f, CurrentHealth - damage);
-        Debug.Log($"{name} hat noch {CurrentHealth:0} Leben.");
+        HealthBar.SetHealth((int)CurrentHealth);
 
         if (CurrentHealth <= 0f)
             Die();
@@ -48,6 +53,8 @@ public class AllyLife : MonoBehaviour
             return;
 
         IsDead = true;
+
+        HealthBar.SetVisibility(false);
 
         // Deaktiviert die KI. Dadurch trägt sich der Ally auch aus Ally.ActiveAllies aus
         // und wird von Gegnern nicht mehr als Ziel gewählt.
