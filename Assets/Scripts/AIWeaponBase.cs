@@ -41,8 +41,11 @@ public abstract class AIWeaponBase : MonoBehaviour
     /// <summary>Wer schießt? Bestimmt, wen die Projektile treffen dürfen.</summary>
     protected abstract Shooter ShooterType { get; }
 
-    /// <summary>Liefert die Position, auf die gezielt werden soll. false = kein gültiges Ziel.</summary>
-    protected abstract bool TryGetAimPosition(out Vector3 aimPosition);
+    /// <summary>
+    /// Liefert die Position, auf die gezielt werden soll, und das zugehörige Ziel-Objekt.
+    /// false = kein gültiges Ziel.
+    /// </summary>
+    protected abstract bool TryGetAimPosition(out Vector3 aimPosition, out Transform aimTarget);
 
     /// <summary>Besitzer der Waffe. Dessen Collider werden von Projektilen ignoriert.</summary>
     protected virtual Transform ResolveOwner()
@@ -89,11 +92,52 @@ public abstract class AIWeaponBase : MonoBehaviour
         if (bulletSpawn == null || bulletPrefab == null)
             return false;
 
-        if (!TryGetAimPosition(out Vector3 aimPosition))
+        if (!TryGetAimPosition(out Vector3 aimPosition, out Transform aimTarget))
+            return false;
+
+        // Nicht durch Wände schießen.
+        if (!HasClearLineOfFire(aimPosition, aimTarget))
             return false;
 
         Fire(aimPosition);
         return true;
+    }
+
+    /// <summary>
+    /// true, wenn von der Mündung aus eine freie Schusslinie zum aktuellen Ziel besteht.
+    /// Prüft die echten Collider und ist damit unabhängig von den Sicht-Layer-Masks der KI.
+    /// </summary>
+    public bool HasClearShot()
+    {
+        if (bulletSpawn == null)
+            return false;
+
+        if (!TryGetAimPosition(out Vector3 aimPosition, out Transform aimTarget))
+            return false;
+
+        return HasClearLineOfFire(aimPosition, aimTarget);
+    }
+
+    private bool HasClearLineOfFire(Vector3 aimPosition, Transform aimTarget)
+    {
+        Vector3 origin = bulletSpawn.position;
+        Vector3 toAim = aimPosition - origin;
+        float distance = toAim.magnitude;
+
+        if (distance <= 0.01f)
+            return true;
+
+        // Nächster Treffer auf der Schusslinie (Besitzer und Verbündete werden ignoriert).
+        if (!ShotUtility.Raycast(origin, toAim / distance, distance, owner, ShooterType, out RaycastHit hit))
+            return true;
+
+        // Frei, wenn zuerst das Ziel selbst oder ein anderer Charakter getroffen wird.
+        // Alles andere (Wand, Kiste, ...) blockiert den Schuss.
+        Collider hitCollider = hit.collider;
+
+        bool hitsTarget = aimTarget != null && hitCollider.transform.IsChildOf(aimTarget);
+
+        return hitsTarget || ShotUtility.IsCharacter(hitCollider);
     }
 
     private void Fire(Vector3 aimPosition)

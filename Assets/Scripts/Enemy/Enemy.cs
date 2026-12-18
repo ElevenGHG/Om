@@ -85,6 +85,9 @@ public class Enemy : MonoBehaviour
     private bool knowsPlayerPosition;
     private bool hasRandomPoint;
 
+    // true, wenn der Spieler gesehen wird, aber eine Wand/Ecke die Schusslinie blockiert.
+    private bool shotBlocked;
+
     private Transform currentAllyTarget;
 
     // Collider/Renderer samt Ausgangszustand. Beim Respawn darf nur wieder aktiviert werden,
@@ -151,23 +154,29 @@ public class Enemy : MonoBehaviour
 
         UpdatePlayerAwareness();
 
-        // Allies haben Vorrang, sofern sich einer in Reichweite und Sicht befindet.
+        // Allies haben Vorrang, sofern sich einer in Reichweite und Sicht befindet
+        // und die Schusslinie frei ist.
         Ally nearestAlly = FindNearestVisibleAlly();
 
-        if (nearestAlly != null)
-        {
-            AttackAlly(nearestAlly);
+        if (nearestAlly != null && TryAttackAlly(nearestAlly))
             return;
-        }
 
         currentAllyTarget = null;
+        shotBlocked = false;
 
         float playerDistance = Vector3.Distance(transform.position, player.position);
 
         if (canSeePlayer && playerDistance <= attackRange)
         {
-            AttackPlayer();
-            return;
+            if (HasClearShotAtPlayer())
+            {
+                AttackPlayer();
+                return;
+            }
+
+            // Sicht auf den Spieler, aber Wand oder Ecke zwischen Mündung und Ziel:
+            // nicht schießen, sondern nachrücken (siehe MoveOrPatrol).
+            shotBlocked = true;
         }
 
         MoveOrPatrol();
@@ -289,18 +298,37 @@ public class Enemy : MonoBehaviour
     // Angriff
     // ---------------------------------------------------------------------
 
-    private void AttackAlly(Ally ally)
+    /// <summary>Greift den Ally an, sofern die Schusslinie frei ist.</summary>
+    /// <returns>false, wenn nicht geschossen wird (z. B. Wand im Weg).</returns>
+    private bool TryAttackAlly(Ally ally)
     {
+        if (enemyWeapon != null)
+        {
+            enemyWeapon.SetTarget(ally.transform);
+
+            if (!enemyWeapon.HasClearShot())
+                return false;
+        }
+
         currentAllyTarget = ally.transform;
 
         StopAgent();
         RotateTowards(currentAllyTarget);
 
         if (enemyWeapon != null)
-        {
-            enemyWeapon.SetTarget(currentAllyTarget);
             enemyWeapon.TryShoot();
-        }
+
+        return true;
+    }
+
+    /// <summary>true, wenn die Waffe vom Lauf aus freie Bahn zum Spieler hat.</summary>
+    private bool HasClearShotAtPlayer()
+    {
+        if (enemyWeapon == null)
+            return true;
+
+        enemyWeapon.SetTarget(player);
+        return enemyWeapon.HasClearShot();
     }
 
     private void AttackPlayer()
@@ -377,7 +405,8 @@ public class Enemy : MonoBehaviour
             if (canSeePlayer)
             {
                 // Spieler im Blick: bis auf Angriffsreichweite annähern und dabei zielen.
-                agent.stoppingDistance = attackRange;
+                // Ist die Schusslinie blockiert, weiter nachrücken, bis sie frei ist.
+                agent.stoppingDistance = shotBlocked ? InvestigateStoppingDistance : attackRange;
                 agent.updateRotation = false;
                 agent.SetDestination(player.position);
                 RotateTowards(player);

@@ -20,6 +20,11 @@ public class Ally : MonoBehaviour
 
     private const int MaxDetectedColliders = 32;
 
+    // Im Folgen-Modus (F) darf der Ally erst Gegner bekämpfen, wenn er nah genug am Spieler ist:
+    // Abstand = stoppingDistance + diese Toleranz. Der Agent bleibt meist knapp über der
+    // stoppingDistance stehen, ohne Toleranz würde er nie in den Kampfmodus wechseln.
+    private const float FollowEngageTolerance = 1.5f;
+
     [Header("Aim Point")]
     public Transform aimPoint;
 
@@ -116,8 +121,12 @@ public class Ally : MonoBehaviour
 
         HandleInput();
 
+        // Befehle haben Vorrang: Ein Angriffsbefehl (Q) bestimmt das Ziel. Wer dem Spieler folgen
+        // soll (F) und noch weit von ihm entfernt ist, lässt sich nicht von Gegnern ablenken.
         if (commandTarget != null)
             UpdateCommandTarget();
+        else if (IsFollowingFromAfar())
+            ClearAutoTarget();
         else
             FindEnemy();
 
@@ -157,6 +166,23 @@ public class Ally : MonoBehaviour
             allyWeapon.ClearTarget();
     }
 
+    /// <summary>true, wenn der Ally dem Spieler folgen soll und noch zu weit von ihm entfernt ist.</summary>
+    private bool IsFollowingFromAfar()
+    {
+        if (!moveToPlayer || player == null)
+            return false;
+
+        float distance = Vector3.Distance(transform.position, player.position);
+        return distance > stoppingDistance + FollowEngageTolerance;
+    }
+
+    /// <summary>Verwirft das automatisch gefundene Ziel (nicht den Angriffsbefehl).</summary>
+    private void ClearAutoTarget()
+    {
+        currentTarget = null;
+        canSeeEnemy = false;
+    }
+
     private void UpdateCommandTarget()
     {
         // Ziel zerstört, deaktiviert oder tot: Befehl beenden.
@@ -191,15 +217,17 @@ public class Ally : MonoBehaviour
 
         float distance = Vector3.Distance(transform.position, currentTarget.transform.position);
 
-        if (distance <= attackRange && canSeeEnemy)
+        // Schießen nur mit Sicht und freier Schusslinie. Die Waffe prüft zusätzlich die echten
+        // Collider zwischen Mündung und Ziel, damit nicht durch Wände geschossen wird.
+        if (distance <= attackRange && canSeeEnemy && HasClearShot())
         {
             AttackEnemy();
             return;
         }
 
-        // "Position halten" gilt, solange kein expliziter Angriffsbefehl vorliegt.
+        // Dauerbefehle (Halten/Folgen) gelten, solange kein Angriffsbefehl vorliegt:
         // Gegner außerhalb der Reichweite werden dann nicht verfolgt.
-        if (stayInPlace && commandTarget == null)
+        if (commandTarget == null && (stayInPlace || moveToPlayer))
         {
             StopAgent();
             return;
@@ -276,6 +304,12 @@ public class Ally : MonoBehaviour
             distance,
             obstacleMask,
             QueryTriggerInteraction.Ignore);
+    }
+
+    /// <summary>true, wenn die Waffe vom Lauf aus freie Bahn zum Ziel hat (keine Wand im Weg).</summary>
+    private bool HasClearShot()
+    {
+        return allyWeapon == null || allyWeapon.HasClearShot();
     }
 
     private void AttackEnemy()

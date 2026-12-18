@@ -72,6 +72,14 @@ public static class ShotUtility
             || collider.GetComponentInParent<AllyLife>() != null;
     }
 
+    /// <summary>true, wenn der Collider zu einem Spieler, Ally oder Gegner gehört.</summary>
+    public static bool IsCharacter(Collider collider)
+    {
+        return collider.GetComponentInParent<PlayerLife>() != null
+            || collider.GetComponentInParent<AllyLife>() != null
+            || collider.GetComponentInParent<Enemy>() != null;
+    }
+
     /// <summary>
     /// Raycast, der den Besitzer (inkl. Child-Collider) und befreundete Ziele ignoriert.
     /// Liefert den nächstgelegenen gültigen Treffer.

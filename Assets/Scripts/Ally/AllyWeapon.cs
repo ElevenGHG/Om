@@ -28,16 +28,18 @@ public class AllyWeapon : AIWeaponBase
         target = null;
     }
 
-    protected override bool TryGetAimPosition(out Vector3 aimPosition)
+    protected override bool TryGetAimPosition(out Vector3 aimPosition, out Transform aimTarget)
     {
         // Ziel zerstört, deaktiviert oder tot: nicht schießen.
         if (target == null || !target.gameObject.activeInHierarchy || target.IsDead)
         {
             aimPosition = default;
+            aimTarget = null;
             return false;
         }
 
         aimPosition = target.GetAimPoint().position;
+        aimTarget = target.transform;
         return true;
     }
 }

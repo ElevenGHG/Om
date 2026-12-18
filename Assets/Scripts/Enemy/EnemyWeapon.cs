@@ -27,17 +27,19 @@ public class EnemyWeapon : AIWeaponBase
         target = newTarget;
     }
 
-    protected override bool TryGetAimPosition(out Vector3 aimPosition)
+    protected override bool TryGetAimPosition(out Vector3 aimPosition, out Transform aimTarget)
     {
         Transform currentTarget = target != null ? target : player;
 
         if (currentTarget == null)
         {
             aimPosition = default;
+            aimTarget = null;
             return false;
         }
 
         aimPosition = GetTargetPosition(currentTarget);
+        aimTarget = currentTarget;
         return true;
     }
 

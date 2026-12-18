@@ -138,7 +138,7 @@ public class Bullet : MonoBehaviour
             // Treffer auf dem Flugweg, sondern meist ein Teil des Schützen (Waffenmodell, Körper),
             // der nicht in der Besitzer-Hierarchie liegt. Sonst bliebe das Projektil direkt an der
             // Mündung hängen. Echte Ziele zählen weiterhin, damit Schüsse auf Nahdistanz Schaden machen.
-            if (candidate.distance <= 0f && !IsDamageable(candidateCollider))
+            if (candidate.distance <= 0f && !ShotUtility.IsCharacter(candidateCollider))
                 continue;
 
             if (ShotUtility.IsFriendly(candidateCollider, shooter))
@@ -195,14 +195,6 @@ public class Bullet : MonoBehaviour
         }
 
         return false;
-    }
-
-    /// <summary>true, wenn der Collider zu einem Spieler, Ally oder Gegner gehört.</summary>
-    private static bool IsDamageable(Collider target)
-    {
-        return target.GetComponentInParent<PlayerLife>() != null
-            || target.GetComponentInParent<AllyLife>() != null
-            || target.GetComponentInParent<Enemy>() != null;
     }
 
     /// <summary>Einschlag-Effekt (Einschussloch) an Wänden und anderen Objekten.</summary>
