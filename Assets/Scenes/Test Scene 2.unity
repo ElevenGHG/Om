@@ -12171,6 +12171,10 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 7911799198231034523, guid: 5578c6f29348fb649b9ebf45eb4b5985, type: 3}
+      propertyPath: bulletsPerShot
+      value: 10
+      objectReference: {fileID: 0}
+    - target: {fileID: 7911799198231034523, guid: 5578c6f29348fb649b9ebf45eb4b5985, type: 3}
       propertyPath: sprintingSpread
       value: 2
       objectReference: {fileID: 0}
@@ -16982,6 +16986,12 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1290408604890402, guid: 3914f0cdfe0e9574fb79da97e725600f, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1698426084}
+    - targetCorrespondingSourceObject: {fileID: 1290408604890402, guid: 3914f0cdfe0e9574fb79da97e725600f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1698426089}
+    - targetCorrespondingSourceObject: {fileID: 1290408604890402, guid: 3914f0cdfe0e9574fb79da97e725600f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1698426088}
     - targetCorrespondingSourceObject: {fileID: 1098328946929308, guid: 3914f0cdfe0e9574fb79da97e725600f, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2049672022}
@@ -36785,6 +36795,11 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 4528362552183976, guid: 86496ff5b27bea840ad25d9fcc9c792e, type: 3}
   m_PrefabInstance: {fileID: 10011394}
   m_PrefabAsset: {fileID: 0}
+--- !u!4 &1624507411 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4109315551915832, guid: 3914f0cdfe0e9574fb79da97e725600f, type: 3}
+  m_PrefabInstance: {fileID: 685040686}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &1624855843
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -38678,6 +38693,67 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1f5e44db14072ea4c964da3b192181c8, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!114 &1698426088
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1698426048}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 34424224445087a42a7dc8c44f6d8229, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CMFSlide
+  slideKey: 306
+  endOnKeyRelease: 0
+  cameraTransform: {fileID: 1624507411}
+  inputBuffer: 0.15
+  airInputBuffer: 1.5
+  cooldown: 0.4
+  requireSprint: 1
+  momentumCountsAsSprint: 1
+  startSpeed: 11
+  minSlideSpeed: 2.5
+  maxSlideSpeed: 24
+  maxFlatDistance: 8
+  minSlopeAngle: 5
+  slopeAcceleration: 1.5
+  slopeFriction: 1
+  slopeSteering: 120
+  refillDistanceOnSlope: 1
+  steerSpeed: 40
+  exitMomentumFactor: 1
+  airGraceTime: 0.12
+  modelTurnSpeed: 15
+  animator: {fileID: 0}
+  slideBoolName: IsSliding
+--- !u!114 &1698426089
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1698426048}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3f6fa627bb7120d44af7a639c36633cb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CMFCrouch
+  crouchKey: 306
+  toggleMode: 0
+  crouchHeightRatio: 0.6
+  crouchSpeedMultiplier: 0.5
+  slideHeightRatio: 0.5
+  heightTransitionSpeed: 6
+  modelTransform: {fileID: 688540953}
+  cameraPivot: {fileID: 1624507411}
+  cameraLowerFactor: 0.8
+  headroomMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  animator: {fileID: 0}
+  crouchBoolName: IsCrouching
 --- !u!4 &1699614311 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 4960817310007188, guid: 9af4bc1d01b9ec04c9d66a88ace89c21, type: 3}

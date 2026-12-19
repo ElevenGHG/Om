@@ -1,30 +1,39 @@
+
 using UnityEngine;
 using CMF;
 
 public class TrainMovement : MonoBehaviour
 {
     public float speed = 2f;
-    TriggerArea triggerArea;
+
+    private TriggerArea triggerArea;
+    private Rigidbody trainRb;
 
     void Start()
     {
         triggerArea = GetComponentInChildren<TriggerArea>();
+        trainRb = GetComponent<Rigidbody>();
     }
 
     void FixedUpdate()
     {
         Vector3 movement = Vector3.forward * speed * Time.fixedDeltaTime;
 
-        transform.Translate(movement);
+        if (trainRb != null)
+        {
+            trainRb.MovePosition(trainRb.position + movement);
+        }
+        else
+        {
+            transform.position += movement;
+        }
 
         if (triggerArea == null)
             return;
 
-        for (int i = 0; i < triggerArea.rigidbodiesInTriggerArea.Count; i++)
+        foreach (Rigidbody rb in triggerArea.rigidbodiesInTriggerArea)
         {
-            Rigidbody rb = triggerArea.rigidbodiesInTriggerArea[i];
-
-            if (rb != null)
+            if (rb != null && rb != trainRb)
             {
                 rb.MovePosition(rb.position + movement);
             }
