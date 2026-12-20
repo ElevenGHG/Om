@@ -4,7 +4,9 @@ using UnityEngine;
 
 public class CoalPickup : MonoBehaviour
 {
-    
+    HealthBar HB;
+
+
     private Coroutine waitCoroutine;
     public float CoolDownCole = 5f;
     private void OnTriggerEnter(Collider other)
@@ -24,7 +26,6 @@ public class CoalPickup : MonoBehaviour
 
     IEnumerator Wait(Inventory inventory)
     {
-        
 
         yield return new WaitForSeconds(CoolDownCole);
 
