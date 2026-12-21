@@ -1,329 +1,163 @@
-
 using UnityEngine;
+using CMF;
 
-[RequireComponent(typeof(Rigidbody))]
+// Muss NACH dem AdvancedWalkerController laufen, sonst überschreibt der unsere Velocity
+[DefaultExecutionOrder(100)]
+[RequireComponent(typeof(Mover), typeof(AdvancedWalkerController))]
 public class WallRun : MonoBehaviour
 {
     [Header("Wallrunning")]
     public LayerMask whatIsWall;
     public LayerMask whatIsGround;
-
-    public float wallRunForce = 20f;
-    public float wallJumpUpForce = 7f;
-    public float wallJumpSideForce = 7f;
-    public float wallClimbSpeed = 5f;
+    public float wallRunSpeed = 9f;
+    public float wallClimbSpeed = 4f;
+    public float wallGravity = 1f;          // Absinken in m/s, 0 = gar nicht
+    public float stickSpeed = 2f;
     public float maxWallRunTime = 3f;
 
-    private float wallRunTimer;
+    [Header("Wall Jump")]
+    public float wallJumpUpForce = 9f;
+    public float wallJumpSideForce = 9f;
 
     [Header("Input")]
     public KeyCode jumpKey = KeyCode.Space;
     public KeyCode upwardsRunKey = KeyCode.LeftShift;
     public KeyCode downwardsRunKey = KeyCode.LeftControl;
 
-    private bool upwardsRunning;
-    private bool downwardsRunning;
-
-    private float horizontalInput;
-    private float verticalInput;
-
     [Header("Detection")]
-    public float wallCheckDistance = 0.8f;
-    public float minJumpHeight = 1.5f;
-
-    private RaycastHit leftWallhit;
-    private RaycastHit rightWallhit;
-
-    private bool wallLeft;
-    private bool wallRight;
-
-    [Header("Exiting")]
-    public float exitWallTime = 0.2f;
-
-    private bool exitingWall;
-    private float exitWallTimer;
-
-    [Header("Gravity")]
-    public bool useGravity = true;
-    public float gravityCounterForce = 10f;
+    public float checkHeight = 1f;          // Pivot liegt an den Füßen
+    public float wallCheckDistance = 0.9f;
+    public float minJumpHeight = 0.6f;
+    public float exitWallTime = 0.25f;
 
     [Header("References")]
-    public Transform orientation;
+    public Transform orientation;           // CameraControls
     public Camera playerCamera;
-    public Transform cameraHolder;
+    public Transform tiltTransform;         // Die Camera, NICHT CameraControls
 
     [Header("Camera Effects")]
-    public float normalFov = 80f;
     public float wallRunFov = 90f;
-    public float fovTransitionSpeed = 8f;
     public float cameraTilt = 5f;
-    public float tiltTransitionSpeed = 8f;
+    public float transitionSpeed = 8f;
 
-    private Rigidbody rb;
+    private Mover mover;
+    private AdvancedWalkerController controller;
 
-    private bool isWallRunning;
-
-    private float currentTilt;
-    private float targetTilt;
-    private Quaternion initialCameraRotation;
-
-    private bool originalGravity;
+    private RaycastHit wallHit;
+    private bool hasWall, wallIsRight;
+    private bool isWallRunning, jumpRequested;
+    private float wallRunTimer, exitWallTimer;
+    private float normalFov, currentTilt;
+    private Quaternion initialTiltRotation;
+    private Vector3 wallVelocity;
 
     private void Start()
     {
-        rb = GetComponent<Rigidbody>();
+        mover = GetComponent<Mover>();
+        controller = GetComponent<AdvancedWalkerController>();
+        wallRunTimer = maxWallRunTime;
 
-        originalGravity = rb.useGravity;
-
-        if (playerCamera != null)
-            playerCamera.fieldOfView = normalFov;
-
-        if (cameraHolder != null)
-            initialCameraRotation = cameraHolder.localRotation;
+        if (playerCamera != null) normalFov = playerCamera.fieldOfView;
+        if (tiltTransform != null) initialTiltRotation = tiltTransform.localRotation;
     }
 
     private void Update()
     {
-        CheckForWall();
-        StateMachine();
+        // Tastendruck merken, ausgewertet wird in FixedUpdate
+        if (isWallRunning && Input.GetKeyDown(jumpKey)) jumpRequested = true;
         UpdateCameraEffects();
     }
 
     private void FixedUpdate()
     {
-        if (isWallRunning)
-            WallRunningMovement();
+        CheckForWall();
+
+        if (exitWallTimer > 0f) exitWallTimer -= Time.fixedDeltaTime;
+        if (controller.IsGrounded()) wallRunTimer = maxWallRunTime;
+
+        bool canWallRun = hasWall
+            && Input.GetAxisRaw("Vertical") > 0f
+            && !controller.IsGrounded()
+            && !Physics.Raycast(transform.position + Vector3.up * 0.1f, Vector3.down, minJumpHeight, whatIsGround)
+            && exitWallTimer <= 0f
+            && wallRunTimer > 0f;
+
+        if (!canWallRun)
+        {
+            if (isWallRunning) StopWallRun(wallVelocity);
+            return;
+        }
+
+        isWallRunning = true;
+        wallRunTimer -= Time.fixedDeltaTime;
+
+        if (jumpRequested) WallJump();
+        else WallRunningMovement();
     }
 
     private void CheckForWall()
     {
-        wallRight = Physics.Raycast(
-            transform.position,
-            orientation.right,
-            out rightWallhit,
-            wallCheckDistance,
-            whatIsWall
-        );
+        Vector3 origin = transform.position + Vector3.up * checkHeight;
+        Vector3 right = Vector3.ProjectOnPlane(orientation.right, Vector3.up).normalized;
 
-        wallLeft = Physics.Raycast(
-            transform.position,
-            -orientation.right,
-            out leftWallhit,
-            wallCheckDistance,
-            whatIsWall
-        );
-    }
-
-    private bool AboveGround()
-    {
-        return !Physics.Raycast(
-            transform.position,
-            Vector3.down,
-            minJumpHeight,
-            whatIsGround
-        );
-    }
-
-    private void StateMachine()
-    {
-        horizontalInput = Input.GetAxisRaw("Horizontal");
-        verticalInput = Input.GetAxisRaw("Vertical");
-
-        upwardsRunning = Input.GetKey(upwardsRunKey);
-        downwardsRunning = Input.GetKey(downwardsRunKey);
-
-        if ((wallLeft || wallRight) &&
-            verticalInput > 0 &&
-            AboveGround() &&
-            !exitingWall)
-        {
-            if (!isWallRunning)
-                StartWallRun();
-
-            if (wallRunTimer > 0)
-                wallRunTimer -= Time.deltaTime;
-
-            if (wallRunTimer <= 0)
-            {
-                exitingWall = true;
-                exitWallTimer = exitWallTime;
-            }
-
-            if (Input.GetKeyDown(jumpKey))
-                WallJump();
-        }
-        else if (exitingWall)
-        {
-            if (isWallRunning)
-                StopWallRun();
-
-            if (exitWallTimer > 0)
-                exitWallTimer -= Time.deltaTime;
-
-            if (exitWallTimer <= 0)
-                exitingWall = false;
-        }
-        else
-        {
-            if (isWallRunning)
-                StopWallRun();
-        }
-    }
-
-    private void StartWallRun()
-    {
-        isWallRunning = true;
-
-        wallRunTimer = maxWallRunTime;
-
-        rb.linearVelocity = new Vector3(
-            rb.linearVelocity.x,
-            0f,
-            rb.linearVelocity.z
-        );
-
-        rb.useGravity = useGravity;
-
-        targetTilt = wallLeft ? -cameraTilt : cameraTilt;
+        wallIsRight = Physics.Raycast(origin, right, out wallHit, wallCheckDistance, whatIsWall);
+        hasWall = wallIsRight || Physics.Raycast(origin, -right, out wallHit, wallCheckDistance, whatIsWall);
     }
 
     private void WallRunningMovement()
     {
-        rb.useGravity = useGravity;
+        Vector3 wallForward = Vector3.Cross(wallHit.normal, Vector3.up).normalized;
+        if (Vector3.Dot(wallForward, orientation.forward) < 0f) wallForward = -wallForward;
 
-        Vector3 wallNormal = wallRight
-            ? rightWallhit.normal
-            : leftWallhit.normal;
+        float vertical = -wallGravity;
+        if (Input.GetKey(upwardsRunKey)) vertical = wallClimbSpeed;
+        if (Input.GetKey(downwardsRunKey)) vertical = -wallClimbSpeed;
 
-        Vector3 wallForward = Vector3.Cross(
-            wallNormal,
-            transform.up
-        );
+        wallVelocity = wallForward * wallRunSpeed + Vector3.up * vertical;
 
-        if ((orientation.forward - wallForward).magnitude >
-            (orientation.forward + wallForward).magnitude)
-        {
-            wallForward = -wallForward;
-        }
-
-        // Forward movement
-        rb.AddForce(
-            wallForward * wallRunForce,
-            ForceMode.Force
-        );
-
-        // Climbing
-        if (upwardsRunning)
-        {
-            rb.linearVelocity = new Vector3(
-                rb.linearVelocity.x,
-                wallClimbSpeed,
-                rb.linearVelocity.z
-            );
-        }
-
-        // Descending
-        if (downwardsRunning)
-        {
-            rb.linearVelocity = new Vector3(
-                rb.linearVelocity.x,
-                -wallClimbSpeed,
-                rb.linearVelocity.z
-            );
-        }
-
-        // Push towards wall
-        if (!(wallLeft && horizontalInput > 0) &&
-            !(wallRight && horizontalInput < 0))
-        {
-            rb.AddForce(
-                -wallNormal * 100f,
-                ForceMode.Force
-            );
-        }
-
-        // Counter gravity
-        if (useGravity)
-        {
-            rb.AddForce(
-                transform.up * gravityCounterForce,
-                ForceMode.Force
-            );
-        }
-    }
-
-    private void StopWallRun()
-    {
-        isWallRunning = false;
-
-        rb.useGravity = originalGravity;
-
-        targetTilt = 0f;
+        // Gravity, die der Controller angesammelt hat, löschen
+        controller.AddMomentum(-controller.GetMomentum());
+        mover.SetVelocity(wallVelocity - wallHit.normal * stickSpeed);
     }
 
     private void WallJump()
     {
-        exitingWall = true;
+        Vector3 jump = Vector3.ProjectOnPlane(wallVelocity, Vector3.up)
+            + Vector3.up * wallJumpUpForce
+            + wallHit.normal * wallJumpSideForce;
+
+        StopWallRun(jump);
+        mover.SetVelocity(jump);
         exitWallTimer = exitWallTime;
+        wallRunTimer = maxWallRunTime;
+    }
 
-        Vector3 wallNormal = wallRight
-            ? rightWallhit.normal
-            : leftWallhit.normal;
-
-        Vector3 forceToApply =
-            transform.up * wallJumpUpForce +
-            wallNormal * wallJumpSideForce;
-
-        rb.linearVelocity = new Vector3(
-            rb.linearVelocity.x,
-            0f,
-            rb.linearVelocity.z
-        );
-
-        rb.AddForce(
-            forceToApply,
-            ForceMode.Impulse
-        );
-
-        StopWallRun();
+    // Übergibt die Geschwindigkeit an den Controller, damit es flüssig weitergeht
+    private void StopWallRun(Vector3 exitVelocity)
+    {
+        isWallRunning = false;
+        jumpRequested = false;
+        controller.AddMomentum(exitVelocity - controller.GetMomentum());
     }
 
     private void UpdateCameraEffects()
     {
+        float t = Time.deltaTime * transitionSpeed;
+
         if (playerCamera != null)
+            playerCamera.fieldOfView = Mathf.Lerp(playerCamera.fieldOfView, isWallRunning ? wallRunFov : normalFov, t);
+
+        if (tiltTransform != null)
         {
-            float targetFov = isWallRunning
-                ? wallRunFov
-                : normalFov;
-
-            playerCamera.fieldOfView = Mathf.Lerp(
-                playerCamera.fieldOfView,
-                targetFov,
-                Time.deltaTime * fovTransitionSpeed
-            );
-        }
-
-        if (cameraHolder != null)
-        {
-            currentTilt = Mathf.Lerp(
-                currentTilt,
-                targetTilt,
-                Time.deltaTime * tiltTransitionSpeed
-            );
-
-            cameraHolder.localRotation =
-                initialCameraRotation *
-                Quaternion.Euler(0f, 0f, currentTilt);
+            float targetTilt = !isWallRunning ? 0f : (wallIsRight ? cameraTilt : -cameraTilt);
+            currentTilt = Mathf.Lerp(currentTilt, targetTilt, t);
+            tiltTransform.localRotation = initialTiltRotation * Quaternion.Euler(0f, 0f, currentTilt);
         }
     }
 
     private void OnDisable()
     {
-        if (rb != null)
-            rb.useGravity = originalGravity;
-
         isWallRunning = false;
-        exitingWall = false;
-        targetTilt = 0f;
+        jumpRequested = false;
     }
 }
