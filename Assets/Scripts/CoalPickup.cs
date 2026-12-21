@@ -1,3 +1,4 @@
+
 using TMPro;
 using System.Collections;
 using UnityEngine;
@@ -19,9 +20,8 @@ public class CoalPickup : MonoBehaviour
     {
         MiningRange = GetComponentInChildren<Collider>();
 
-        HB.enemyHealthBar = true;
-
         HB.SetMaxHealth((int)miningTime);
+        HB.SetVisibility(false);
 
         mining = false;
         miningTimer = miningTime;
@@ -32,13 +32,13 @@ public class CoalPickup : MonoBehaviour
         if (other.CompareTag("Player"))
         {
             mining = true;
-
             miningTimer = miningTime;
 
             Inventory inventory = other.GetComponent<Inventory>();
 
             if (inventory != null && waitCoroutine == null)
             {
+                HB.SetVisibility(true);
                 waitCoroutine = StartCoroutine(Wait(inventory));
             }
         }
@@ -50,10 +50,8 @@ public class CoalPickup : MonoBehaviour
         {
             miningTimer -= Time.deltaTime;
 
-            // Verhindert negative Werte
             miningTimer = Mathf.Max(0, miningTimer);
 
-            // Healthbar kontinuierlich aktualisieren
             HB.SetHealth(Mathf.CeilToInt(miningTimer));
         }
 
@@ -61,10 +59,7 @@ public class CoalPickup : MonoBehaviour
         {
             mining = false;
         }
-
-        HB.SetHealth(miningTimer);
     }
-
 
     IEnumerator Wait(Inventory inventory)
     {
@@ -81,7 +76,10 @@ public class CoalPickup : MonoBehaviour
     {
         if (other.CompareTag("Player"))
         {
+            miningTimer = miningTime;
             mining = false;
+
+            HB.SetVisibility(false);
 
             if (waitCoroutine != null)
             {
