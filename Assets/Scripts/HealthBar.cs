@@ -22,16 +22,16 @@ public class HealthBar : MonoBehaviour
     }
 
     // Updates the current health value of the health bar
-    public void SetHealth(int health)
+    public void SetHealth(float health)
     {
-        if(!gameObject.activeInHierarchy)
+        if (!gameObject.activeInHierarchy)
         {
-            gameObject.SetActive(true); // Show the health bar if it's currently hidden
+            gameObject.SetActive(true);
         }
 
         slider.value = health;
 
-        fill.color = gradient.Evaluate(slider.normalizedValue); // Update the color of the health bar based on the current health percentage
+        fill.color = gradient.Evaluate(slider.normalizedValue);
     }
 
     // Sets the visibility of the health bar UI element
