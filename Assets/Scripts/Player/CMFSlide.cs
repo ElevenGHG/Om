@@ -223,6 +223,7 @@ public class CMFSlide : MonoBehaviour
         entrySpeed = 0f;
 
         if (!mover.IsGrounded()) return false;
+        if (!walker.enabled) return false; // Walker ist von einem anderen Script übernommen (z. B. Klettern)
 
         Vector3 normal = mover.GetGroundNormal();
         Vector3 horizontalVelocity = GetEntryHorizontalVelocity();
