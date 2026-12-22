@@ -64,6 +64,12 @@ public class CMFClimbing : MonoBehaviour
     // ------------------------------------------------------------------ Öffentlich
     public bool IsClimbing => climbing;
 
+    /// <summary>Bricht das Klettern sofort ab (z. B. für den Dash).</summary>
+    public void CancelClimb()
+    {
+        StopClimbing();
+    }
+
     // ------------------------------------------------------------------ Intern
     private Transform tr;
     private Mover mover;
