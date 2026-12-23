@@ -41,6 +41,8 @@ public class CMFGrappling : MonoBehaviour
     [Range(0f, 1f)] public float exitMomentumFactor = 1f;
     [Tooltip("Zusatzzeit nach der berechneten Flugzeit, bis der Flug abgebrochen wird")]
     public float flightTimeoutExtra = 1f;
+    [Tooltip("An: Endet der Flug an einer Wand, geht der Spieler automatisch ins Klettern über (CMFClimbing nötig)")]
+    public bool wallClimbAssist = true;
 
     [Header("Cooldown")]
     public float grapplingCd = 1f;
@@ -273,7 +275,7 @@ public class CMFGrappling : MonoBehaviour
         flightTime += dt;
         if (flightTime > flightDuration + flightTimeoutExtra)
         {
-            StopGrapple();
+            EndGrapple(true);
             return;
         }
 
@@ -304,7 +306,7 @@ public class CMFGrappling : MonoBehaviour
             if (blockedTimer > 0.1f)
             {
                 lastVelocity = Vector3.zero;
-                StopGrapple();
+                EndGrapple(true); // an einer Wand: nahtlos ins Klettern übergehen
                 return;
             }
         }
@@ -318,9 +320,15 @@ public class CMFGrappling : MonoBehaviour
     /// <summary>Beendet den Greifhaken sofort (auch von außen aufrufbar).</summary>
     public void StopGrapple()
     {
+        EndGrapple(false);
+    }
+
+    private void EndGrapple(bool tryWallClimb)
+    {
         if (state == State.Idle) return;
 
-        Vector3 exitMomentum = state == State.Flying ? lastVelocity * exitMomentumFactor : Vector3.zero;
+        bool wasFlying = state == State.Flying;
+        Vector3 exitMomentum = wasFlying ? lastVelocity * exitMomentumFactor : Vector3.zero;
 
         walker.enabled = true;
         if (turnScript != null) turnScript.enabled = true;
@@ -332,6 +340,10 @@ public class CMFGrappling : MonoBehaviour
         state = State.Idle;
         grappling = false;
         grapplingCdTimer = grapplingCd;
+
+        // Endet der Flug an einer Wand: nahtlos ins Klettern übergehen
+        if (tryWallClimb && wasFlying && wallClimbAssist && climbing != null)
+            climbing.TryAssistClimb(grapplePoint);
     }
 
     public bool IsGrappling()

@@ -33,6 +33,12 @@ public class CMFClimbing : MonoBehaviour
     [Tooltip("Wie viel vom Kletter-Speed nach oben beim Loslassen/Ende erhalten bleibt (0-1) - hilft beim Über-die-Kante-Kommen")]
     [Range(0f, 1f)] public float exitUpwardMomentum = 1f;
 
+    [Header("Grapple Assist")]
+    [Tooltip("Nach dem Greifhaken: so lange wird nach einer Wand gesucht und automatisch geklettert, auch ohne Eingabe")]
+    public float grappleAssistTime = 0.75f;
+    [Tooltip("Zusätzliche Reichweite der Wandsuche direkt nach dem Greifhaken")]
+    public float assistExtraRange = 0.8f;
+
     [Header("ClimbJumping")]
     [Tooltip("Sprung nach oben (m/s)")]
     public float climbJumpUpForce = 10f;
@@ -70,6 +76,37 @@ public class CMFClimbing : MonoBehaviour
         StopClimbing();
     }
 
+    /// <summary>
+    /// Wird vom Greifhaken aufgerufen, wenn der Flug an einer Wand endet: sucht eine Wand in Richtung
+    /// des Zielpunkts und geht automatisch ins Klettern über (auch ohne Eingabe), mit frischer Kletterzeit.
+    /// </summary>
+    public bool TryAssistClimb(Vector3 targetPoint)
+    {
+        Vector3 origin = tr.position + tr.up * castHeight;
+
+        Vector3 dir = Vector3.ProjectOnPlane(targetPoint - origin, tr.up);
+        if (dir.sqrMagnitude < 0.01f) dir = lastCastDir;
+        dir.Normalize();
+
+        if (!Physics.SphereCast(origin, sphereCastRadius, dir, out RaycastHit hit, detectionLength + assistExtraRange,
+                whatIsWall, QueryTriggerInteraction.Ignore))
+            return false;
+
+        // Nur echte Wände, keine Böden oder Decken
+        if (Mathf.Abs(Vector3.Dot(hit.normal, tr.up)) > 0.5f) return false;
+
+        lastCastDir = dir;
+        assistTimer = grappleAssistTime;
+
+        // Wie an einer neuen Wand: Kletterzeit und Climb-Jumps auffrischen
+        lastWall = null;
+        climbTimer = maxClimbTime;
+        climbJumpsLeft = climbJumps;
+        exitingWall = false;
+
+        return true;
+    }
+
     // ------------------------------------------------------------------ Intern
     private Transform tr;
     private Mover mover;
@@ -90,6 +127,9 @@ public class CMFClimbing : MonoBehaviour
     private RaycastHit frontWallHit;
     private bool wallFront;
     private float wallLookAngle;
+
+    private float assistTimer; // Zeitfenster nach dem Greifhaken, in dem automatisch geklettert wird
+    private bool assistClimb;  // aktuelles Klettern wurde durch die Hilfe gestartet (Eingabe nicht nötig)
 
     private Transform lastWall;
     private Vector3 lastWallNormal;
@@ -135,6 +175,8 @@ public class CMFClimbing : MonoBehaviour
             jumpPressedFlag = false;
             return;
         }
+
+        if (assistTimer > 0f) assistTimer -= Time.fixedDeltaTime;
 
         WallCheck();
         StateMachine(Time.fixedDeltaTime);
@@ -182,8 +224,11 @@ public class CMFClimbing : MonoBehaviour
     {
         // Suchrichtung = kamerarelative Eingabe, ohne Eingabe die zuletzt benutzte Richtung
         Vector3 input = GetWorldInput();
-        hasInput = input.sqrMagnitude > 0.01f;
-        if (hasInput) lastCastDir = input.normalized;
+        bool realInput = input.sqrMagnitude > 0.01f;
+        if (realInput) lastCastDir = input.normalized;
+
+        // Nach dem Greifhaken zählt der Spieler als "drückt zur Wand", solange er nicht selbst eine Richtung eingibt
+        hasInput = realInput || assistTimer > 0f || (climbing && assistClimb);
 
         Vector3 origin = tr.position + tr.up * castHeight;
         wallFront = Physics.SphereCast(origin, sphereCastRadius, lastCastDir, out frontWallHit,
@@ -207,6 +252,8 @@ public class CMFClimbing : MonoBehaviour
     private void StartClimbing()
     {
         climbing = true;
+        assistClimb = assistTimer > 0f;
+        assistTimer = 0f;
 
         lastWall = frontWallHit.transform;
         lastWallNormal = frontWallHit.normal;
@@ -233,6 +280,7 @@ public class CMFClimbing : MonoBehaviour
     {
         if (!climbing) return;
         climbing = false;
+        assistClimb = false;
 
         walker.enabled = true;
         if (turnScript != null) turnScript.enabled = true;
