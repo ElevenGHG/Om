@@ -62,6 +62,12 @@ public class CMFDashing : MonoBehaviour
     public bool IsDashing => dashing;
     public float CooldownRemaining => Mathf.Max(0f, cooldownTimer);
 
+    /// <summary>Bricht einen laufenden Dash sofort ab (z. B. für den Greifhaken).</summary>
+    public void CancelDash()
+    {
+        if (dashing) EndDash(false);
+    }
+
     // ------------------------------------------------------------------ Intern
     private Transform tr;
     private Mover mover;
