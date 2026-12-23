@@ -87,6 +87,12 @@ public class CMFSlide : MonoBehaviour
     public event Action OnSlideStart;
     public event Action OnSlideEnd;
 
+    /// <summary>Bricht einen laufenden Slide sofort ab (z. B. für den Dash).</summary>
+    public void CancelSlide()
+    {
+        if (state == State.Sliding) EndSlide();
+    }
+
     // ------------------------------------------------------------------ Intern
     private enum State { Idle, Sliding }
 
