@@ -77,6 +77,7 @@ public class CMFDashing : MonoBehaviour
     private Transform modelTransform;
     private CMFSlide slide;         // optional
     private CMFClimbing climbing;   // optional
+    private CMFSwinging swinging;   // optional
 
     private static readonly FieldInfo SavedMovementVelocityField = typeof(AdvancedWalkerController)
         .GetField("savedMovementVelocity", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
@@ -105,6 +106,7 @@ public class CMFDashing : MonoBehaviour
         modelTransform = turnScript != null ? turnScript.transform : null;
         slide = GetComponent<CMFSlide>();
         climbing = GetComponent<CMFClimbing>();
+        swinging = GetComponent<CMFSwinging>();
 
         if (playerCam == null) playerCam = walker.cameraTransform;
         if (playerCam == null && Camera.main != null) playerCam = Camera.main.transform;
@@ -173,6 +175,7 @@ public class CMFDashing : MonoBehaviour
         // Andere Fähigkeiten, die den Walker übernommen haben, werden vom Dash unterbrochen
         if (slide != null && slide.IsSliding) slide.CancelSlide();
         if (climbing != null && climbing.IsClimbing) climbing.CancelClimb();
+        if (swinging != null && swinging.IsSwinging) swinging.StopSwing();
 
         if (!walker.enabled) return; // ein unbekanntes Script hat die Kontrolle
 

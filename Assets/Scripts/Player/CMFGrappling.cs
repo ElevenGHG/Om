@@ -9,6 +9,8 @@ using CMF;
 /// - Kurze Verzögerung (grappleDelayTime), in der der Spieler festgehalten wird
 /// - Danach fliegt der Spieler auf einer berechneten Flugbahn zum Zielpunkt
 ///   (höchster Punkt = Zielpunkt + overshootYAxis)
+/// - Zielpunkt an einer Wand: Sobald der Spieler an der Wand ankommt, geht er automatisch
+///   ins Klettern (CMFClimbing) über, statt an der Wand herunterzufallen
 /// - Unterbricht einen laufenden Slide (CMFSlide), das Klettern (CMFClimbing) und den Dash (CMFDashing)
 ///
 /// Während Verzögerung und Flug wird der AdvancedWalkerController deaktiviert und dieses Script
@@ -42,6 +44,16 @@ public class CMFGrappling : MonoBehaviour
     [Tooltip("Zusatzzeit nach der berechneten Flugzeit, bis der Flug abgebrochen wird")]
     public float flightTimeoutExtra = 1f;
 
+    [Header("Wand-Griff")]
+    [Tooltip("An: Kommt der Spieler an einer Wand an, geht er automatisch ins Klettern über (CMFClimbing nötig)")]
+    public bool wallClimbAssist = true;
+    [Tooltip("Ab dieser waagrechten Entfernung zum Zielpunkt gilt der Spieler als an der Wand angekommen (Collider-Radius + ca. 0.25)")]
+    public float wallArriveDistance = 0.75f;
+    [Tooltip("Maximaler Höhenunterschied zum Zielpunkt, damit die Ankunft zählt")]
+    public float wallArriveHeight = 1.5f;
+    [Tooltip("Bei Wand-Zielen wird die Flugbahn so viel tiefer gelegt, damit die Brust die Wand trifft statt darüber zu schweben")]
+    public float wallTargetLowering = 0.4f;
+
     [Header("Cooldown")]
     public float grapplingCd = 1f;
 
@@ -63,6 +75,7 @@ public class CMFGrappling : MonoBehaviour
     private CMFSlide slide;         // optional
     private CMFClimbing climbing;   // optional
     private CMFDashing dashing;     // optional
+    private CMFSwinging swinging;   // optional
 
     private static readonly FieldInfo SavedMovementVelocityField = typeof(AdvancedWalkerController)
         .GetField("savedMovementVelocity", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
@@ -71,6 +84,7 @@ public class CMFGrappling : MonoBehaviour
     private bool grappling;
     private bool grapplePressed;
     private bool grappleHit;
+    private bool grappleIsWall;
     private Vector3 grapplePoint;
 
     private float grapplingCdTimer;
@@ -94,6 +108,7 @@ public class CMFGrappling : MonoBehaviour
         slide = GetComponent<CMFSlide>();
         climbing = GetComponent<CMFClimbing>();
         dashing = GetComponent<CMFDashing>();
+        swinging = GetComponent<CMFSwinging>();
 
         if (cam == null && Camera.main != null) cam = Camera.main.transform;
         if (cam == null) cam = walker.cameraTransform;
@@ -126,7 +141,10 @@ public class CMFGrappling : MonoBehaviour
     {
         if (lr == null) return;
 
-        if (grappling)
+        // Seil nur zeigen, solange wirklich gegrappelt wird (nicht mehr beim Klettern an der Wand)
+        bool showRope = grappling && !(climbing != null && climbing.IsClimbing);
+
+        if (showRope)
         {
             Vector3 start = gunTip != null ? gunTip.position : tr.position + tr.up * bodyCenterHeight;
             lr.enabled = true;
@@ -174,6 +192,7 @@ public class CMFGrappling : MonoBehaviour
         if (slide != null && slide.IsSliding) slide.CancelSlide();
         if (climbing != null && climbing.IsClimbing) climbing.CancelClimb();
         if (dashing != null && dashing.IsDashing) dashing.CancelDash();
+        if (swinging != null && swinging.IsSwinging) swinging.StopSwing();
 
         if (!walker.enabled) return; // ein unbekanntes Script hat die Kontrolle
 
@@ -186,11 +205,14 @@ public class CMFGrappling : MonoBehaviour
         {
             grapplePoint = hit.point;
             grappleHit = true;
+            // Steile Fläche = Wand (Boden/Decke sind flach)
+            grappleIsWall = Mathf.Abs(Vector3.Dot(hit.normal, tr.up)) < 0.5f;
         }
         else
         {
             grapplePoint = cam.position + cam.forward * maxGrappleDistance;
             grappleHit = false;
+            grappleIsWall = false;
         }
 
         // 'freeze': Spieler wird während der Verzögerung festgehalten
@@ -215,14 +237,18 @@ public class CMFGrappling : MonoBehaviour
 
     private void ExecuteGrapple()
     {
+        // Bei Wänden etwas tiefer zielen: So trifft die Brust die Wand, statt über die Kante zu schweben
+        Vector3 target = grapplePoint;
+        if (grappleIsWall) target -= tr.up * wallTargetLowering;
+
         Vector3 start = tr.position + tr.up * bodyCenterHeight;
 
-        float grapplePointRelativeYPos = Vector3.Dot(grapplePoint - start, tr.up);
+        float grapplePointRelativeYPos = Vector3.Dot(target - start, tr.up);
         float highestPointOnArc = grapplePointRelativeYPos + overshootYAxis;
 
         if (grapplePointRelativeYPos < 0f) highestPointOnArc = overshootYAxis;
 
-        JumpToPosition(grapplePoint, highestPointOnArc);
+        JumpToPosition(target, highestPointOnArc);
     }
 
     /// <summary>Startet einen Flug zum Zielpunkt. trajectoryHeight = Höhe des höchsten Punkts über dem Startpunkt.</summary>
@@ -232,6 +258,7 @@ public class CMFGrappling : MonoBehaviour
         {
             grappling = true;
             grapplePoint = targetPosition;
+            grappleIsWall = false;
             TakeOverWalker();
         }
 
@@ -273,7 +300,7 @@ public class CMFGrappling : MonoBehaviour
         flightTime += dt;
         if (flightTime > flightDuration + flightTimeoutExtra)
         {
-            StopGrapple();
+            EndGrapple(true);
             return;
         }
 
@@ -288,23 +315,36 @@ public class CMFGrappling : MonoBehaviour
         if (flightTime > 0.2f && grounded && upSpeed <= 0f)
         {
             lastVelocity = velocity;
-            StopGrapple();
+            EndGrapple(false);
             return;
         }
 
+        // An der Wand angekommen? Dann sofort ins Klettern übergehen (bevor man herunterfällt)
+        if (grappleIsWall && flightTime > 0.1f && IsNearWallTarget() && TryFinishOnWall())
+            return;
+
         mover.SetExtendSensorRange(false); // sonst zieht die Boden-Korrektur den Spieler nach unten
 
-        // Hindernis getroffen (Wand, Decke)? Dann Flug beenden
+        // Hindernis getroffen (Wand, Decke)? Waagrecht und aufwärts getrennt prüfen,
+        // denn an einer Wand rutscht man sonst weiter nach unten und es würde nie als blockiert erkannt
         if (stepsInFlight > 2)
         {
-            float moved = (tr.position - lastPosition).magnitude / dt;
-            if (moved < velocity.magnitude * 0.3f) blockedTimer += dt;
+            Vector3 moveDelta = tr.position - lastPosition;
+
+            float horizontalExpected = Vector3.ProjectOnPlane(velocity, tr.up).magnitude;
+            float horizontalMoved = Vector3.ProjectOnPlane(moveDelta, tr.up).magnitude / dt;
+            float upwardMoved = Mathf.Max(0f, Vector3.Dot(moveDelta, tr.up) / dt);
+
+            bool blockedHorizontal = horizontalExpected > 2f && horizontalMoved < horizontalExpected * 0.3f;
+            bool blockedUpward = upSpeed > 2f && upwardMoved < upSpeed * 0.3f;
+
+            if (blockedHorizontal || blockedUpward) blockedTimer += dt;
             else blockedTimer = 0f;
 
-            if (blockedTimer > 0.1f)
+            if (blockedTimer > 0.05f)
             {
                 lastVelocity = Vector3.zero;
-                StopGrapple();
+                EndGrapple(true); // an einer Wand: nahtlos ins Klettern übergehen
                 return;
             }
         }
@@ -315,12 +355,44 @@ public class CMFGrappling : MonoBehaviour
         mover.SetVelocity(velocity);
     }
 
+    private bool IsNearWallTarget()
+    {
+        Vector3 center = tr.position + tr.up * bodyCenterHeight;
+        Vector3 toPoint = grapplePoint - center;
+
+        float horizontal = Vector3.ProjectOnPlane(toPoint, tr.up).magnitude;
+        float vertical = Mathf.Abs(Vector3.Dot(toPoint, tr.up));
+
+        return horizontal <= wallArriveDistance && vertical <= wallArriveHeight;
+    }
+
+    private bool TryFinishOnWall()
+    {
+        if (!wallClimbAssist || climbing == null) return false;
+        if (!climbing.TryAssistClimb(grapplePoint, whatIsGrappleable)) return false;
+
+        lastVelocity = Vector3.zero;
+        EndGrapple(false);
+        return true;
+    }
+
     /// <summary>Beendet den Greifhaken sofort (auch von außen aufrufbar).</summary>
     public void StopGrapple()
     {
+        EndGrapple(false);
+    }
+
+    private void EndGrapple(bool tryWallClimb)
+    {
         if (state == State.Idle) return;
 
-        Vector3 exitMomentum = state == State.Flying ? lastVelocity * exitMomentumFactor : Vector3.zero;
+        bool wasFlying = state == State.Flying;
+
+        // Kletter-Hilfe prüfen, solange der Walker noch abgeschaltet ist
+        bool climbAssisted = tryWallClimb && wasFlying && wallClimbAssist && climbing != null
+                             && climbing.TryAssistClimb(grapplePoint, whatIsGrappleable);
+
+        Vector3 exitMomentum = (wasFlying && !climbAssisted) ? lastVelocity * exitMomentumFactor : Vector3.zero;
 
         walker.enabled = true;
         if (turnScript != null) turnScript.enabled = true;
@@ -332,6 +404,8 @@ public class CMFGrappling : MonoBehaviour
         state = State.Idle;
         grappling = false;
         grapplingCdTimer = grapplingCd;
+
+        if (lr != null) lr.enabled = false; // Seil sofort weg
     }
 
     public bool IsGrappling()
