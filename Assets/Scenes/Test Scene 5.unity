@@ -3704,10 +3704,29 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1273852644323278, guid: 5d075d3ed32dfe1498e31454964d07e8, type: 3}
       insertIndex: -1
       addedObject: {fileID: 926531891}
+    - targetCorrespondingSourceObject: {fileID: 1273852644323278, guid: 5d075d3ed32dfe1498e31454964d07e8, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 926531892}
     - targetCorrespondingSourceObject: {fileID: 1457344649512708, guid: 5d075d3ed32dfe1498e31454964d07e8, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2126775715}
   m_SourcePrefab: {fileID: 100100000, guid: 5d075d3ed32dfe1498e31454964d07e8, type: 3}
+--- !u!114 &650365231 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 114036295079588584, guid: 5d075d3ed32dfe1498e31454964d07e8, type: 3}
+  m_PrefabInstance: {fileID: 650365230}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 926531860}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1f5e44db14072ea4c964da3b192181c8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+--- !u!136 &650365232 stripped
+CapsuleCollider:
+  m_CorrespondingSourceObject: {fileID: 136958806423733192, guid: 5d075d3ed32dfe1498e31454964d07e8, type: 3}
+  m_PrefabInstance: {fileID: 650365230}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &661280657
 GameObject:
   m_ObjectHideFlags: 0
@@ -4983,6 +5002,37 @@ MonoBehaviour:
   grapplingCd: 1
   grappleKey: 324
   modelTurnSpeed: 15
+--- !u!114 &926531892
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 926531860}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a99fa223a9562c8429ce4c309aaec615, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SwingingDone
+  lr: {fileID: 661280662}
+  gunTip: {fileID: 1413812287}
+  cam: {fileID: 2126775711}
+  whatIsGrappleable:
+    serializedVersion: 2
+    m_Bits: 128
+  controller: {fileID: 650365231}
+  playerCollider: {fileID: 650365232}
+  abilities: {fileID: 0}
+  maxSwingDistance: 25
+  spring: 4.5
+  damper: 7
+  massScale: 4.5
+  horizontalThrust: 10
+  cablePullThrust: 15
+  extendCableSpeed: 2
+  predictionSphereCastRadius: 2
+  predictionPoint: {fileID: 0}
+  swingKey: 323
 --- !u!1 &1062585236
 GameObject:
   m_ObjectHideFlags: 0
