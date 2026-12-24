@@ -10,7 +10,7 @@ public class Inventory : MonoBehaviour
     public void AddCoal(int amount)
     {
         coal += amount;
-
+        
         ColleCount.text = "Kohle: " + coal;
     }
 
@@ -18,6 +18,16 @@ public class Inventory : MonoBehaviour
     {
         ColleCount = GetComponentInChildren<TMP_Text>();
     }
+    
+    public void MinusCoal(int amount)
+    {
+        coal -= amount;
+        
+        ColleCount.text = "Kohle: " + coal;
+    }
+
+
+
 }
 
 

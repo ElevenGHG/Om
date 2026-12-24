@@ -70,6 +70,7 @@ public class CoalPickup : MonoBehaviour
         mining = false;
 
         Destroy(gameObject);
+
     }
 
     private void OnTriggerExit(Collider other)
