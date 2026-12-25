@@ -7,29 +7,27 @@ public class Inventory : MonoBehaviour
 
     private TMP_Text ColleCount;
 
-    public void AddCoal(int amount)
-    {
-        coal += amount;
-        
-        ColleCount.text = "Kohle: " + coal;
-    }
-
     void Start()
     {
         ColleCount = GetComponentInChildren<TMP_Text>();
+        UpdateCoalText();
     }
-    
+
+    public void AddCoal(int amount)
+    {
+        coal += amount;
+        UpdateCoalText();
+    }
+
     public void MinusCoal(int amount)
     {
         coal -= amount;
-        
-        ColleCount.text = "Kohle: " + coal;
+        UpdateCoalText();
     }
 
-
-
+    private void UpdateCoalText()
+    {
+        if (ColleCount != null)
+            ColleCount.text = "Kohle: " + coal;
+    }
 }
-
-
-
-  

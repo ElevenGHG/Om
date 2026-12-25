@@ -546,6 +546,10 @@ MonoBehaviour:
   maxClimbTime: 1.5
   wallStickSpeed: 1.5
   exitUpwardMomentum: 1
+  grappleAssistTime: 0.75
+  assistExtraRange: 0.8
+  attachStickSpeed: 6
+  attachTime: 0.25
   climbJumpUpForce: 10
   climbJumpBackForce: 8
   jumpKey: 32
@@ -607,6 +611,7 @@ GameObject:
   - component: {fileID: 762633735}
   - component: {fileID: 762633737}
   - component: {fileID: 762633736}
+  - component: {fileID: 762633738}
   m_Layer: 7
   m_Name: Offen
   m_TagString: Untagged
@@ -658,6 +663,18 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 762633734}
   m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!114 &762633738
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 762633734}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 10eb0b57e38a517498827ec68f66fd40, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Offen
 --- !u!1 &962852528 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 1457344649512708, guid: 5d075d3ed32dfe1498e31454964d07e8, type: 3}
@@ -1274,6 +1291,24 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
+--- !u!1 &1933283702 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3749837887804534039, guid: 1d96b36ed9f8e8242a22dd1956e5d425, type: 3}
+  m_PrefabInstance: {fileID: 7289088815044829483}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1933283703
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1933283702}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c5b6ca66ff8a2a744bade6d039c6ebd1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TrainInventory
+  coal: 0
 --- !u!114 &2060145473 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 6196232108133998667, guid: b304123be999f184486b3c8a21b95c0e, type: 3}
@@ -1340,14 +1375,17 @@ PrefabInstance:
     - target: {fileID: 4981704197254409311, guid: 1d96b36ed9f8e8242a22dd1956e5d425, type: 3}
       propertyPath: inventory
       value: 
-      objectReference: {fileID: 613301620}
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:
     - targetCorrespondingSourceObject: {fileID: 2752776382523355676, guid: 1d96b36ed9f8e8242a22dd1956e5d425, type: 3}
       insertIndex: -1
       addedObject: {fileID: 762633735}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3749837887804534039, guid: 1d96b36ed9f8e8242a22dd1956e5d425, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1933283703}
   m_SourcePrefab: {fileID: 100100000, guid: 1d96b36ed9f8e8242a22dd1956e5d425, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:

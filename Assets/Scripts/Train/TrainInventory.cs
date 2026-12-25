@@ -2,15 +2,15 @@ using UnityEngine;
 
 public class TrainInventory : MonoBehaviour
 {
+    public int coal = 0;
 
-    
-    void Start()
+    public void AddCoal(int amount)
     {
-        
+        coal += amount;
     }
 
-    void Update()
+    public void MinusCoal(int amount)
     {
-        
+        coal -= amount;
     }
 }

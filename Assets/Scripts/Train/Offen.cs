@@ -2,30 +2,21 @@ using UnityEngine;
 
 public class Offen : MonoBehaviour
 {
-    private Collider OffenRange;
-     
-   
-   private void OnTriggerEnter(Collider other)
-   {
-      if(other.CompareTag("Player"))
+    private void OnTriggerEnter(Collider other)
     {
+        if (!other.CompareTag("Player"))
+            return;
+
         Inventory inventory = other.GetComponent<Inventory>();
-        inventory.MinusCoal(1); 
-        
+        TrainInventory trainInventory = GetComponentInParent<TrainInventory>();
 
-    }  
-   }
-   
+        if (inventory == null || trainInventory == null)
+            return;
 
-   
-    void Start()
-    {
-        OffenRange = GetComponentInChildren<Collider>();
-    }
-
-    // Update is called once per frame
-    void Update()
-    {
-        
+        if (inventory.coal > 0)
+        {
+            inventory.MinusCoal(1);
+            trainInventory.AddCoal(1);
+        }
     }
 }
