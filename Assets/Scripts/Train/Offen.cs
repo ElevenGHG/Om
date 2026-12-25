@@ -1,3 +1,4 @@
+
 using UnityEngine;
 
 public class Offen : MonoBehaviour
@@ -13,10 +14,10 @@ public class Offen : MonoBehaviour
         if (inventory == null || trainInventory == null)
             return;
 
-        if (inventory.coal > 0)
-        {
-            inventory.MinusCoal(1);
-            trainInventory.AddCoal(1);
-        }
+        while (inventory.coal > 0)
+    {
+    inventory.MinusCoal(1);
+    trainInventory.AddCoal(1);
+    }
     }
 }

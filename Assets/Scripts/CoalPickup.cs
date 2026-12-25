@@ -8,7 +8,6 @@ public class CoalPickup : MonoBehaviour
     public HealthBar HB;
 
     private Collider MiningRange;
-
     private Coroutine waitCoroutine;
 
     bool mining;
@@ -49,7 +48,6 @@ public class CoalPickup : MonoBehaviour
         if (mining && miningTimer > 0)
         {
             miningTimer -= Time.deltaTime;
-
             miningTimer = Mathf.Max(0, miningTimer);
 
             HB.SetHealth(Mathf.CeilToInt(miningTimer));
@@ -70,7 +68,6 @@ public class CoalPickup : MonoBehaviour
         mining = false;
 
         Destroy(gameObject);
-
     }
 
     private void OnTriggerExit(Collider other)
