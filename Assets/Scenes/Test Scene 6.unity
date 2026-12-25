@@ -34029,7 +34029,7 @@ MonoBehaviour:
     flight: 5
     strafe: 1
   impact:
-    strength: 1
+    strength: 1.5
     recoverySpeed: 10
     damping: 0.8
     fovPunchRecoverySpeed: 12
