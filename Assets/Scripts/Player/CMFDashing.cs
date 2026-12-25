@@ -78,6 +78,7 @@ public class CMFDashing : MonoBehaviour
     private CMFSlide slide;         // optional
     private CMFClimbing climbing;   // optional
     private CMFSwinging swinging;   // optional
+    private CMFWallRun wallRun;     // optional
 
     private static readonly FieldInfo SavedMovementVelocityField = typeof(AdvancedWalkerController)
         .GetField("savedMovementVelocity", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
@@ -107,6 +108,7 @@ public class CMFDashing : MonoBehaviour
         slide = GetComponent<CMFSlide>();
         climbing = GetComponent<CMFClimbing>();
         swinging = GetComponent<CMFSwinging>();
+        wallRun = GetComponent<CMFWallRun>();
 
         if (playerCam == null) playerCam = walker.cameraTransform;
         if (playerCam == null && Camera.main != null) playerCam = Camera.main.transform;
@@ -176,6 +178,7 @@ public class CMFDashing : MonoBehaviour
         if (slide != null && slide.IsSliding) slide.CancelSlide();
         if (climbing != null && climbing.IsClimbing) climbing.CancelClimb();
         if (swinging != null && swinging.IsSwinging) swinging.StopSwing();
+        if (wallRun != null && wallRun.IsWallRunning) wallRun.CancelWallRun();
 
         if (!walker.enabled) return; // ein unbekanntes Script hat die Kontrolle
 
