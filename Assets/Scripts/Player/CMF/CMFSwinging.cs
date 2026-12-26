@@ -102,6 +102,7 @@ public class CMFSwinging : MonoBehaviour
     private bool hasPrediction;
 
     private Vector3 swingPoint;
+    private CMFPlatformAnchor swingAnchor; // hält den Seilpunkt am getroffenen Objekt (bewegte Plattformen)
     private float ropeLength;
     private Vector3 velocity;
     private Vector3 lastSetVelocity;
@@ -228,6 +229,7 @@ public class CMFSwinging : MonoBehaviour
 
         swinging = true;
         swingPoint = predictionHit.point;
+        swingAnchor = CMFPlatformAnchor.Create(predictionHit.collider, predictionHit.point);
         velocity = trackedVelocity; // bisherigen Schwung mitnehmen
 
         float distanceFromPoint = Vector3.Distance(tr.position + tr.up * bodyCenterHeight, swingPoint);
@@ -251,6 +253,11 @@ public class CMFSwinging : MonoBehaviour
     {
         mover.CheckForGround();
         bool grounded = mover.IsGrounded();
+
+        // Seilpunkt folgt dem Objekt, an dem das Seil hängt (bewegte oder drehende Plattform)
+        Vector3 newSwingPoint = swingAnchor.WorldPoint;
+        Vector3 anchorVelocity = (newSwingPoint - swingPoint) / dt;
+        swingPoint = newSwingPoint;
 
         // Kollision (Wand, Decke): tatsächliche Bewegung weicht stark von der gesetzten ab
         if (stepsInSwing > 1 && (trackedVelocity - lastSetVelocity).magnitude > collisionThreshold)
@@ -299,7 +306,8 @@ public class CMFSwinging : MonoBehaviour
         if (distance > ropeLength)
         {
             Vector3 radial = -dirToPoint; // vom Ankerpunkt zum Spieler
-            float outward = Vector3.Dot(velocity, radial);
+            // Nur die Bewegung RELATIV zum Anker zählt (der Anker kann sich mit der Plattform bewegen)
+            float outward = Vector3.Dot(velocity - anchorVelocity, radial);
             if (outward > 0f) velocity -= radial * outward;
 
             float correctionSpeed = Mathf.Min((distance - ropeLength) * ropeStiffness, maxCorrectionSpeed);
@@ -342,7 +350,7 @@ public class CMFSwinging : MonoBehaviour
         // Nicht schwingen = kein Seil
         if (!swinging || lr == null) return;
 
-        currentGrapplePosition = Vector3.Lerp(currentGrapplePosition, swingPoint, Time.deltaTime * 8f);
+        currentGrapplePosition = Vector3.Lerp(currentGrapplePosition, swingAnchor.WorldPoint, Time.deltaTime * 8f);
 
         lr.SetPosition(0, GetRopeStart());
         lr.SetPosition(1, currentGrapplePosition);

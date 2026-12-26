@@ -96,6 +96,7 @@ public class CMFSpeedLines : MonoBehaviour
     private CMFSwinging swing;
     private CMFClimbing climb;
     private CMFWallRun wallRun;
+    private CMFPlatformRider rider;
 
     private GameObject canvasObject;
     private RawImage image;
@@ -120,6 +121,7 @@ public class CMFSpeedLines : MonoBehaviour
         swing = GetComponent<CMFSwinging>();
         climb = GetComponent<CMFClimbing>();
         wallRun = GetComponent<CMFWallRun>();
+        rider = GetComponent<CMFPlatformRider>();
 
         lastPosition = tr.position;
 
@@ -174,7 +176,8 @@ public class CMFSpeedLines : MonoBehaviour
         float dt = Time.fixedDeltaTime;
         if (dt <= 0f) return;
 
-        Vector3 v = (tr.position - lastPosition) / dt;
+        // Relativ zur Plattform: Wer ruhig auf einer fahrenden Plattform steht, löst keine Speed Lines aus
+        Vector3 v = (tr.position - lastPosition) / dt - (rider != null ? rider.PlatformVelocity : Vector3.zero);
         lastPosition = tr.position;
 
         if (v.magnitude > 200f) v = Vector3.zero; // Teleport/Respawn ignorieren

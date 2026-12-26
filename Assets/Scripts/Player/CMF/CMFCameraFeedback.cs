@@ -317,6 +317,7 @@ public class CMFCameraFeedback : MonoBehaviour
     private CMFGrappling grapple;
     private CMFSwinging swing;
     private CMFClimbing climb;
+    private CMFPlatformRider rider;
 
     // Basis (alles, was andere Scripts setzen) + zuletzt von uns geschriebene Werte
     private Quaternion baseLocalRotation = Quaternion.identity;
@@ -390,6 +391,7 @@ public class CMFCameraFeedback : MonoBehaviour
         grapple = playerRoot.GetComponent<CMFGrappling>();
         swing = playerRoot.GetComponent<CMFSwinging>();
         climb = playerRoot.GetComponent<CMFClimbing>();
+        rider = playerRoot.GetComponent<CMFPlatformRider>();
 
         // Nur dieses System steuert das FOV
         if (disableDashScriptFov && dash != null) dash.useFovEffect = false;
@@ -426,7 +428,8 @@ public class CMFCameraFeedback : MonoBehaviour
         float dt = Time.fixedDeltaTime;
         if (dt <= 0f) return;
 
-        Vector3 v = (playerRoot.position - lastRootPosition) / dt;
+        // Relativ zur Plattform: Wer ruhig auf einer fahrenden Plattform steht, löst keine Geschwindigkeits-Effekte aus
+        Vector3 v = (playerRoot.position - lastRootPosition) / dt - (rider != null ? rider.PlatformVelocity : Vector3.zero);
         lastRootPosition = playerRoot.position;
 
         if (v.magnitude > 200f) v = Vector3.zero; // Teleport/Respawn ignorieren

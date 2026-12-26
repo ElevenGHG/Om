@@ -614,6 +614,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1273852644323278, guid: 5d075d3ed32dfe1498e31454964d07e8, type: 3}
       insertIndex: -1
       addedObject: {fileID: 613301637}
+    - targetCorrespondingSourceObject: {fileID: 1273852644323278, guid: 5d075d3ed32dfe1498e31454964d07e8, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 613301638}
     - targetCorrespondingSourceObject: {fileID: 1457344649512708, guid: 5d075d3ed32dfe1498e31454964d07e8, type: 3}
       insertIndex: -1
       addedObject: {fileID: 962852530}
@@ -794,6 +797,27 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 942ad47497c31814fbcb56d392ce92e4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ReloadScene
+--- !u!114 &613301638
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 613301612}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7f8887c04ec9e5b4684716a0ada2f90c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CMFPlatformRider
+  carryEnabled: 1
+  carryRotation: 1
+  inheritMomentum: 1
+  inheritVertical: 1
+  detachGrace: 0.1
+  forceInterpolation: 1
+  fallbackGroundMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
 --- !u!4 &723065623 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 2752776382523355676, guid: 1d96b36ed9f8e8242a22dd1956e5d425, type: 3}

@@ -79,6 +79,7 @@ public class CMFDashing : MonoBehaviour
     private CMFClimbing climbing;   // optional
     private CMFSwinging swinging;   // optional
     private CMFWallRun wallRun;     // optional
+    private CMFPlatformRider platformRider; // optional
 
     private static readonly FieldInfo SavedMovementVelocityField = typeof(AdvancedWalkerController)
         .GetField("savedMovementVelocity", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
@@ -109,6 +110,7 @@ public class CMFDashing : MonoBehaviour
         climbing = GetComponent<CMFClimbing>();
         swinging = GetComponent<CMFSwinging>();
         wallRun = GetComponent<CMFWallRun>();
+        platformRider = GetComponent<CMFPlatformRider>();
 
         if (playerCam == null) playerCam = walker.cameraTransform;
         if (playerCam == null && Camera.main != null) playerCam = Camera.main.transform;
@@ -244,7 +246,9 @@ public class CMFDashing : MonoBehaviour
         // Hindernis getroffen? Dann Dash früh beenden, statt in die Wand zu drücken
         if (stepsInDash > 1)
         {
-            float moved = (tr.position - lastPosition).magnitude / dt;
+            // Bewegung der Plattform abziehen, sonst würde eine gegenläufige Plattform wie eine Wand wirken
+            Vector3 carry = platformRider != null ? platformRider.PlatformVelocity : Vector3.zero;
+            float moved = ((tr.position - lastPosition) / dt - carry).magnitude;
             if (moved < velocity.magnitude * 0.3f) blockedTimer += dt;
             else blockedTimer = 0f;
 

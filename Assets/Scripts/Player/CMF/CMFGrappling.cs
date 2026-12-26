@@ -3,19 +3,22 @@ using UnityEngine;
 using CMF;
 
 /// <summary>
-/// Greifhaken für das CMF-Paket (umgebaute Version des Rigidbody-Grappling-Scripts).
+/// Greifhaken für das CMF-Paket.
 ///
 /// - Taste (Standard: Maustaste rechts): Zielpunkt aus der Kamera-Blickrichtung
 /// - Kurze Verzögerung (grappleDelayTime), in der der Spieler festgehalten wird
 /// - Danach fliegt der Spieler auf einer berechneten Flugbahn zum Zielpunkt
 ///   (höchster Punkt = Zielpunkt + overshootYAxis)
+/// - BEWEGTE ZIELE: Der Zielpunkt hängt an dem getroffenen Objekt (Plattform, Animator ...) und wandert mit.
+///   Die Flugbahn wird in jedem Physik-Schritt auf das aktuelle Ziel nachgeführt und trifft es deshalb auch,
+///   wenn es sich während des Flugs bewegt oder dreht.
 /// - Zielpunkt an einer Wand: Sobald der Spieler an der Wand ankommt, geht er automatisch
 ///   ins Klettern (CMFClimbing) über, statt an der Wand herunterzufallen
-/// - Unterbricht einen laufenden Slide (CMFSlide), das Klettern (CMFClimbing) und den Dash (CMFDashing)
+/// - Unterbricht einen laufenden Slide (CMFSlide), das Klettern (CMFClimbing), den Dash (CMFDashing),
+///   das Schwingen (CMFSwinging) und den Wall Run (CMFWallRun)
 ///
 /// Während Verzögerung und Flug wird der AdvancedWalkerController deaktiviert und dieses Script
 /// steuert den Mover direkt. Nach dem Flug bekommt der Walker das Momentum zurück.
-/// Ergänzt: freeze (Verzögerung), JumpToPosition und CalculateJumpVelocity (früher in PlayerMovementGrappling).
 /// </summary>
 [RequireComponent(typeof(Mover))]
 [RequireComponent(typeof(AdvancedWalkerController))]
@@ -43,6 +46,12 @@ public class CMFGrappling : MonoBehaviour
     [Range(0f, 1f)] public float exitMomentumFactor = 1f;
     [Tooltip("Zusatzzeit nach der berechneten Flugzeit, bis der Flug abgebrochen wird")]
     public float flightTimeoutExtra = 1f;
+
+    [Header("Bewegte Ziele")]
+    [Tooltip("In den letzten Sekunden des Flugs wird nicht mehr nachgeführt (verhindert Zittern kurz vor dem Ziel)")]
+    public float homingEndTime = 0.12f;
+    [Tooltip("Maximale Fluggeschwindigkeit (m/s), schützt vor extremen Werten bei sehr schnellen Zielen")]
+    public float maxFlightSpeed = 60f;
 
     [Header("Wand-Griff")]
     [Tooltip("An: Kommt der Spieler an einer Wand an, geht er automatisch ins Klettern über (CMFClimbing nötig)")]
@@ -86,7 +95,8 @@ public class CMFGrappling : MonoBehaviour
     private bool grapplePressed;
     private bool grappleHit;
     private bool grappleIsWall;
-    private Vector3 grapplePoint;
+    private Vector3 grapplePoint;           // aktuelle Weltposition des Ziels (wird jeden Schritt aktualisiert)
+    private CMFPlatformAnchor anchor;       // hält den Zielpunkt am getroffenen Objekt
 
     private float grapplingCdTimer;
     private float delayTimer;
@@ -98,6 +108,20 @@ public class CMFGrappling : MonoBehaviour
     private float flightTime;
     private float blockedTimer;
     private int stepsInFlight;
+
+    // ------------------------------------------------------------------ Öffentlich
+    public bool IsGrappling()
+    {
+        return grappling;
+    }
+
+    /// <summary>Nur im Flug (nicht in der Verzögerung davor). Das Plattform-System nimmt den Spieler im Flug nicht mit.</summary>
+    public bool IsFlying => state == State.Flying;
+
+    public Vector3 GetGrapplePoint()
+    {
+        return anchor.WorldPoint;
+    }
 
     private void Awake()
     {
@@ -151,7 +175,7 @@ public class CMFGrappling : MonoBehaviour
             Vector3 start = gunTip != null ? gunTip.position : tr.position + tr.up * bodyCenterHeight;
             lr.enabled = true;
             lr.SetPosition(0, start);
-            lr.SetPosition(1, grapplePoint);
+            lr.SetPosition(1, anchor.WorldPoint); // Transform-Position (interpoliert) -> Seil klebt sauber an der Plattform
         }
         else if (lr.enabled)
         {
@@ -210,12 +234,15 @@ public class CMFGrappling : MonoBehaviour
             grappleHit = true;
             // Steile Fläche = Wand (Boden/Decke sind flach)
             grappleIsWall = Mathf.Abs(Vector3.Dot(hit.normal, tr.up)) < 0.5f;
+            // Zielpunkt am getroffenen Objekt festmachen (bewegte Plattformen)
+            anchor = CMFPlatformAnchor.Create(hit.collider, hit.point);
         }
         else
         {
             grapplePoint = cam.position + cam.forward * maxGrappleDistance;
             grappleHit = false;
             grappleIsWall = false;
+            anchor = CMFPlatformAnchor.Create(null, grapplePoint);
         }
 
         // 'freeze': Spieler wird während der Verzögerung festgehalten
@@ -227,6 +254,7 @@ public class CMFGrappling : MonoBehaviour
     private void DelayStep(float dt)
     {
         delayTimer -= dt;
+        grapplePoint = anchor.WorldPoint;
 
         mover.CheckForGround();
         mover.SetExtendSensorRange(mover.IsGrounded());
@@ -240,10 +268,7 @@ public class CMFGrappling : MonoBehaviour
 
     private void ExecuteGrapple()
     {
-        // Bei Wänden etwas tiefer zielen: So trifft die Brust die Wand, statt über die Kante zu schweben
-        Vector3 target = grapplePoint;
-        if (grappleIsWall) target -= tr.up * wallTargetLowering;
-
+        Vector3 target = GetLiveTarget();
         Vector3 start = tr.position + tr.up * bodyCenterHeight;
 
         float grapplePointRelativeYPos = Vector3.Dot(target - start, tr.up);
@@ -254,6 +279,14 @@ public class CMFGrappling : MonoBehaviour
         JumpToPosition(target, highestPointOnArc);
     }
 
+    /// <summary>Aktuelles Ziel der Flugbahn (bei Wänden etwas tiefer, damit die Brust die Wand trifft).</summary>
+    private Vector3 GetLiveTarget()
+    {
+        Vector3 p = anchor.WorldPoint;
+        if (grappleIsWall) p -= tr.up * wallTargetLowering;
+        return p;
+    }
+
     /// <summary>Startet einen Flug zum Zielpunkt. trajectoryHeight = Höhe des höchsten Punkts über dem Startpunkt.</summary>
     public void JumpToPosition(Vector3 targetPosition, float trajectoryHeight)
     {
@@ -262,6 +295,7 @@ public class CMFGrappling : MonoBehaviour
             grappling = true;
             grapplePoint = targetPosition;
             grappleIsWall = false;
+            anchor = CMFPlatformAnchor.Create(null, targetPosition);
             TakeOverWalker();
         }
 
@@ -301,6 +335,8 @@ public class CMFGrappling : MonoBehaviour
     private void FlightStep(float dt)
     {
         flightTime += dt;
+        grapplePoint = anchor.WorldPoint; // Ziel kann sich bewegen
+
         if (flightTime > flightDuration + flightTimeoutExtra)
         {
             EndGrapple(true);
@@ -309,10 +345,31 @@ public class CMFGrappling : MonoBehaviour
 
         mover.CheckForGround();
         bool grounded = mover.IsGrounded();
+        Vector3 up = tr.up;
+        float gravity = Mathf.Max(0.01f, walker.gravity);
 
-        // Flugbahn: Startgeschwindigkeit minus Schwerkraft des Walkers
-        Vector3 velocity = launchVelocity - tr.up * walker.gravity * flightTime;
-        float upSpeed = Vector3.Dot(velocity, tr.up);
+        // Flugbahn: In jedem Schritt wird die Geschwindigkeit so berechnet, dass man zur geplanten Ankunftszeit
+        // am (ggf. bewegten) Ziel ankommt. Bei ruhendem Ziel ist das exakt die ursprüngliche Wurfparabel.
+        float timeLeft = flightDuration - flightTime;
+        Vector3 velocity;
+
+        if (timeLeft > homingEndTime)
+        {
+            Vector3 center = tr.position + up * bodyCenterHeight;
+            Vector3 toTarget = GetLiveTarget() - center;
+
+            Vector3 horizontal = Vector3.ProjectOnPlane(toTarget, up) / timeLeft;
+            float vertical = (Vector3.Dot(toTarget, up) + 0.5f * gravity * timeLeft * timeLeft) / timeLeft;
+
+            velocity = Vector3.ClampMagnitude(horizontal + up * vertical, maxFlightSpeed);
+        }
+        else
+        {
+            // Letzte Moment: ballistisch weiter
+            velocity = lastVelocity - up * gravity * dt;
+        }
+
+        float upSpeed = Vector3.Dot(velocity, up);
 
         // Gelandet?
         if (flightTime > 0.2f && grounded && upSpeed <= 0f)
@@ -334,9 +391,9 @@ public class CMFGrappling : MonoBehaviour
         {
             Vector3 moveDelta = tr.position - lastPosition;
 
-            float horizontalExpected = Vector3.ProjectOnPlane(velocity, tr.up).magnitude;
-            float horizontalMoved = Vector3.ProjectOnPlane(moveDelta, tr.up).magnitude / dt;
-            float upwardMoved = Mathf.Max(0f, Vector3.Dot(moveDelta, tr.up) / dt);
+            float horizontalExpected = Vector3.ProjectOnPlane(velocity, up).magnitude;
+            float horizontalMoved = Vector3.ProjectOnPlane(moveDelta, up).magnitude / dt;
+            float upwardMoved = Mathf.Max(0f, Vector3.Dot(moveDelta, up) / dt);
 
             bool blockedHorizontal = horizontalExpected > 2f && horizontalMoved < horizontalExpected * 0.3f;
             bool blockedUpward = upSpeed > 2f && upwardMoved < upSpeed * 0.3f;
@@ -409,16 +466,6 @@ public class CMFGrappling : MonoBehaviour
         grapplingCdTimer = grapplingCd;
 
         if (lr != null) lr.enabled = false; // Seil sofort weg
-    }
-
-    public bool IsGrappling()
-    {
-        return grappling;
-    }
-
-    public Vector3 GetGrapplePoint()
-    {
-        return grapplePoint;
     }
 
     // ------------------------------------------------------------------ Hilfsfunktionen

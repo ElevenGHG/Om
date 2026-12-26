@@ -73,6 +73,8 @@ public class CMFClimbing : MonoBehaviour
 
     // ------------------------------------------------------------------ Öffentlich
     public bool IsClimbing => climbing;
+    /// <summary>Collider der Wand, an der man gerade klettert (für das Plattform-System).</summary>
+    public Collider CurrentWallCollider => frontWallHit.collider;
 
     /// <summary>Bricht das Klettern sofort ab (z. B. für den Dash).</summary>
     public void CancelClimb()
