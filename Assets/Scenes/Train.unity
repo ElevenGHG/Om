@@ -480,16 +480,22 @@ MonoBehaviour:
   wallRunParticles: {fileID: 0}
   wallRunSpeed: 9
   acceleration: 25
+  fastEntryDeceleration: 6
   maxWallRunTime: 3
-  gravityScale: 0.1
-  maxSinkSpeed: 3
+  sinkSpeed: 1
+  verticalDamping: 18
+  maxRiseSpeed: 4
   wallStickSpeed: 2
+  alignSpeed: 540
+  wallLostGrace: 0.15
   exitMomentumFactor: 1
   jumpKey: 32
   wallJumpUpForce: 9
   wallJumpSideForce: 9
   wallJumpKeepForward: 0.6
   exitWallTime: 0.25
+  enterFromAbilities: 1
+  inputRequiredFromAbilities: 0
   castHeight: 1
   wallCheckDistance: 0.9
   sphereCastRadius: 0.2
@@ -497,6 +503,7 @@ MonoBehaviour:
   minEntrySpeed: 5
   maxWallApproach: 0.6
   requireInput: 1
+  debugDraw: 0
   modelTurnSpeed: 15
   alignParticlesToWall: 1
 --- !u!114 &613301618
