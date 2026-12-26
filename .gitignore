@@ -113,3 +113,4 @@ InitTestScene*.unity*
 /My project/[Uu]ser[Ss]ettings/
 # Ignore nested Unity Library folders
 **/[Ll]ibrary/
+Assets/Scenes/Train.unity
