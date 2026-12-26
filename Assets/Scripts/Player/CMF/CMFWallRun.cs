@@ -97,6 +97,8 @@ public class CMFWallRun : MonoBehaviour
 
     // ------------------------------------------------------------------ Öffentlich
     public bool IsWallRunning => wallRunning;
+    /// <summary>Collider der Wand, an der man gerade läuft (für das Plattform-System).</summary>
+    public Collider CurrentWallCollider => wallCollider;
     /// <summary>-1 = Wand links, +1 = Wand rechts (aus Sicht der Kamera).</summary>
     public float WallSide => cameraSide;
 
@@ -142,6 +144,8 @@ public class CMFWallRun : MonoBehaviour
     private float runTimer;
     private float exitWallTimer;
     private Transform lastWall;
+    private Collider wallCollider;
+    private CMFPlatformRider platformRider; // optional
 
     private Vector3 lastPosition;
     private float blockedTimer;
@@ -158,6 +162,7 @@ public class CMFWallRun : MonoBehaviour
         dash = GetComponent<CMFDashing>();
         swing = GetComponent<CMFSwinging>();
         grapple = GetComponent<CMFGrappling>();
+        platformRider = GetComponent<CMFPlatformRider>();
 
         if (cameraTransform == null) cameraTransform = walker.cameraTransform;
         if (cameraTransform == null && Camera.main != null) cameraTransform = Camera.main.transform;
@@ -300,6 +305,7 @@ public class CMFWallRun : MonoBehaviour
         wallRunning = true;
         wallNormal = hit.normal;
         lastWall = hit.transform;
+        wallCollider = hit.collider;
         wallLostTimer = 0f;
 
         Vector3 along = Vector3.Cross(wallNormal, up).normalized;
@@ -347,6 +353,7 @@ public class CMFWallRun : MonoBehaviour
         if (RedetectWall(out RaycastHit hit))
         {
             wallNormal = hit.normal;
+            wallCollider = hit.collider;
             wallLostTimer = 0f;
 
             // Abstand zwischen Collider und Wand: nur heranziehen, nie in die Wand drücken (keine Reibung)
@@ -408,7 +415,9 @@ public class CMFWallRun : MonoBehaviour
         // Hindernis (Ecke, Pfosten) voraus? Dann beenden
         if (stepsInRun > 1)
         {
-            float movedAlong = Vector3.Dot(tr.position - lastPosition, moveDirection) / dt;
+            // Bewegung der Wand-Plattform abziehen, sonst würde eine gegenläufige Wand wie ein Hindernis wirken
+            Vector3 platformDelta = platformRider != null ? platformRider.PlatformVelocity * dt : Vector3.zero;
+            float movedAlong = Vector3.Dot(tr.position - lastPosition - platformDelta, moveDirection) / dt;
             if (movedAlong < currentSpeed * 0.25f) blockedTimer += dt;
             else blockedTimer = 0f;
 

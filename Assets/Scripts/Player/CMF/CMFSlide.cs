@@ -93,6 +93,15 @@ public class CMFSlide : MonoBehaviour
         if (state == State.Sliding) EndSlide();
     }
 
+    /// <summary>
+    /// Vom Plattform-System aufgerufen, wenn eine drehende Plattform den Spieler mitdreht:
+    /// Die Slide-Richtung dreht mit, damit sie relativ zur Kamera gleich bleibt.
+    /// </summary>
+    public void ApplyCarriedRotation(Quaternion rotation)
+    {
+        if (state == State.Sliding) slideDir = rotation * slideDir;
+    }
+
     // ------------------------------------------------------------------ Intern
     private enum State { Idle, Sliding }
 
@@ -102,6 +111,7 @@ public class CMFSlide : MonoBehaviour
     private CharacterInput characterInput;
     private TurnTowardControllerVelocity turnScript;
     private CMFCrouch crouch;
+    private CMFPlatformRider platformRider; // optional
     private Transform modelTransform;
 
     private State state = State.Idle;
@@ -133,6 +143,7 @@ public class CMFSlide : MonoBehaviour
         characterInput = GetComponent<CharacterInput>();
         turnScript = GetComponentInChildren<TurnTowardControllerVelocity>();
         crouch = GetComponent<CMFCrouch>();
+        platformRider = GetComponent<CMFPlatformRider>();
         modelTransform = crouch.ModelTransform;
 
         // Gleiche Kamera-Referenz wie der Walker nutzen, damit die Richtung identisch ist
@@ -354,7 +365,9 @@ public class CMFSlide : MonoBehaviour
         // Wand / Hindernis getroffen? Dann tatsächlich zurückgelegte Strecke mit Soll vergleichen
         if (stepsInSlide > 1)
         {
-            float movedAlong = Vector3.Dot(tr.position - lastPosition, slideDir) / dt;
+            // Bewegung der Plattform abziehen, sonst würde eine gegenläufige Plattform wie eine Wand wirken
+            Vector3 platformDelta = platformRider != null ? platformRider.PlatformVelocity * dt : Vector3.zero;
+            float movedAlong = Vector3.Dot(tr.position - lastPosition - platformDelta, slideDir) / dt;
             if (movedAlong < speed * 0.35f) blockedTimer += dt;
             else blockedTimer = 0f;
 
