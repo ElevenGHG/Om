@@ -433,6 +433,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1273852644323278, guid: 5d075d3ed32dfe1498e31454964d07e8, type: 3}
       insertIndex: -1
       addedObject: {fileID: 613301621}
+    - targetCorrespondingSourceObject: {fileID: 1273852644323278, guid: 5d075d3ed32dfe1498e31454964d07e8, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 613301637}
     - targetCorrespondingSourceObject: {fileID: 1457344649512708, guid: 5d075d3ed32dfe1498e31454964d07e8, type: 3}
       insertIndex: -1
       addedObject: {fileID: 962852530}
@@ -601,6 +604,18 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 4122625377137146, guid: 5d075d3ed32dfe1498e31454964d07e8, type: 3}
   m_PrefabInstance: {fileID: 613301611}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &613301637
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 613301612}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 942ad47497c31814fbcb56d392ce92e4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ReloadScene
 --- !u!4 &723065623 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 2752776382523355676, guid: 1d96b36ed9f8e8242a22dd1956e5d425, type: 3}
@@ -1437,6 +1452,33 @@ MonoBehaviour:
   coal: 0
   coalBurnTime: 15
   BoostMode: 0
+--- !u!54 &1933283708
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1933283702}
+  serializedVersion: 5
+  m_Mass: 1
+  m_LinearDamping: 0
+  m_AngularDamping: 0.05
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 0
+  m_IsKinematic: 1
+  m_Interpolate: 1
+  m_Constraints: 0
+  m_CollisionDetection: 0
 --- !u!114 &2060145473 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 6196232108133998667, guid: b304123be999f184486b3c8a21b95c0e, type: 3}
@@ -1518,6 +1560,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 3749837887804534039, guid: 1d96b36ed9f8e8242a22dd1956e5d425, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1933283703}
+    - targetCorrespondingSourceObject: {fileID: 3749837887804534039, guid: 1d96b36ed9f8e8242a22dd1956e5d425, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1933283708}
   m_SourcePrefab: {fileID: 100100000, guid: 1d96b36ed9f8e8242a22dd1956e5d425, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
