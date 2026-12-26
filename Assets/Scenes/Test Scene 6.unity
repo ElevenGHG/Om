@@ -4660,7 +4660,6 @@ GameObject:
   - component: {fileID: 209629441}
   - component: {fileID: 209629444}
   - component: {fileID: 209629443}
-  - component: {fileID: 209629442}
   - component: {fileID: 209629445}
   m_Layer: 0
   m_Name: Swing Gun
@@ -4685,27 +4684,6 @@ Transform:
   - {fileID: 90926752}
   m_Father: {fileID: 2126775711}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!65 &209629442
-BoxCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 209629440}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Size: {x: 1, y: 1, z: 1}
-  m_Center: {x: 0, y: 0, z: 0}
 --- !u!23 &209629443
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -10753,7 +10731,6 @@ GameObject:
   - component: {fileID: 661280658}
   - component: {fileID: 661280661}
   - component: {fileID: 661280660}
-  - component: {fileID: 661280659}
   - component: {fileID: 661280662}
   m_Layer: 0
   m_Name: Greple Gun
@@ -10778,27 +10755,6 @@ Transform:
   - {fileID: 1413812287}
   m_Father: {fileID: 2126775711}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!65 &661280659
-BoxCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 661280657}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Size: {x: 1, y: 1, z: 1}
-  m_Center: {x: 0, y: 0, z: 0}
 --- !u!23 &661280660
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -16641,16 +16597,22 @@ MonoBehaviour:
   wallRunParticles: {fileID: 0}
   wallRunSpeed: 10
   acceleration: 25
+  fastEntryDeceleration: 6
   maxWallRunTime: 3
-  gravityScale: 0.1
-  maxSinkSpeed: 4
+  sinkSpeed: 1
+  verticalDamping: 18
+  maxRiseSpeed: 4
   wallStickSpeed: 3
+  alignSpeed: 540
+  wallLostGrace: 0.15
   exitMomentumFactor: 1
   jumpKey: 32
   wallJumpUpForce: 11
   wallJumpSideForce: 11
   wallJumpKeepForward: 0.6
   exitWallTime: 0.2
+  enterFromAbilities: 1
+  inputRequiredFromAbilities: 0
   castHeight: 1
   wallCheckDistance: 0.8
   sphereCastRadius: 0.2
@@ -16658,6 +16620,7 @@ MonoBehaviour:
   minEntrySpeed: 5
   maxWallApproach: 0.6
   requireInput: 1
+  debugDraw: 0
   modelTurnSpeed: -15
   alignParticlesToWall: 1
 --- !u!114 &926531870
@@ -28403,16 +28366,22 @@ MonoBehaviour:
   wallRunParticles: {fileID: 0}
   wallRunSpeed: 9
   acceleration: 25
+  fastEntryDeceleration: 6
   maxWallRunTime: 1
-  gravityScale: 0.1
-  maxSinkSpeed: 3
+  sinkSpeed: 1
+  verticalDamping: 18
+  maxRiseSpeed: 4
   wallStickSpeed: 2
+  alignSpeed: 540
+  wallLostGrace: 0.15
   exitMomentumFactor: 1
   jumpKey: 32
   wallJumpUpForce: 10
   wallJumpSideForce: 10
   wallJumpKeepForward: 0.6
   exitWallTime: 0.2
+  enterFromAbilities: 1
+  inputRequiredFromAbilities: 0
   castHeight: 1
   wallCheckDistance: 1
   sphereCastRadius: 0.2
@@ -28420,6 +28389,7 @@ MonoBehaviour:
   minEntrySpeed: 5
   maxWallApproach: 0.6
   requireInput: 1
+  debugDraw: 0
   modelTurnSpeed: 15
   alignParticlesToWall: 1
 --- !u!114 &1698426088

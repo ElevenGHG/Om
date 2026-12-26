@@ -3,17 +3,18 @@ using UnityEngine;
 using CMF;
 
 /// <summary>
-/// Wall Run für das CMF-Paket (ersetzt das alte Wall-Run-Script).
+/// Wall Run für das CMF-Paket.
 ///
-/// - In der Luft seitlich an einer Wand entlanglaufen (Wand links oder rechts von der Laufrichtung)
-/// - Voraussetzung: genug Geschwindigkeit, Eingabe in Laufrichtung, Mindest-Abstand zum Boden
+/// - In der Luft seitlich an einer Wand entlanglaufen (auch bei schrägem Anflug)
+/// - Einstieg auch direkt aus Dash, Swing und Grapple: Fliegst du dort an einer Wand entlang,
+///   wird die Fähigkeit unterbrochen und der Wall Run startet nahtlos
 /// - Zeitlich begrenzt (maxWallRunTime), lädt sich am Boden oder an einer neuen Wand wieder auf
 /// - Wall Jump: Sprungtaste während des Wall Runs springt von der Wand weg
 /// - Meldet Wall Run und Wall Jump automatisch an CMFCameraFeedback (FOV, Neigung, Impuls)
 ///
 /// Während des Wall Runs wird der AdvancedWalkerController deaktiviert und dieses Script steuert den Mover.
-/// Slide, Dash, Grapple, Swing und Klettern können nicht starten, solange der Wall Run läuft
-/// (Dash, Grapple und Swing unterbrechen ihn über CancelWallRun).
+/// Slide und Klettern können nicht starten, solange der Wall Run läuft; Dash, Grapple und Swing
+/// unterbrechen ihn über CancelWallRun.
 /// </summary>
 [RequireComponent(typeof(Mover))]
 [RequireComponent(typeof(AdvancedWalkerController))]
@@ -36,13 +37,21 @@ public class CMFWallRun : MonoBehaviour
     public float wallRunSpeed = 11f;
     [Tooltip("Wie schnell die Wall-Run-Geschwindigkeit erreicht wird (m/s²)")]
     public float acceleration = 25f;
+    [Tooltip("Wie schnell man abgebremst wird, wenn man schneller als Wall-Run-Speed ankommt (m/s²)")]
+    public float fastEntryDeceleration = 6f;
     public float maxWallRunTime = 1.8f;
-    [Tooltip("Schwerkraft während des Wall Runs (0 = keine, 1 = normal)")]
-    [Range(0f, 1f)] public float gravityScale = 0.1f;
-    [Tooltip("Maximale Sinkgeschwindigkeit an der Wand (m/s)")]
-    public float maxSinkSpeed = 3f;
-    [Tooltip("Wie stark der Spieler an die Wand gedrückt wird (m/s)")]
-    public float wallStickSpeed = 2f;
+    [Tooltip("Wie schnell man an der Wand langsam nach unten rutscht (m/s)")]
+    public float sinkSpeed = 1f;
+    [Tooltip("Wie schnell die vertikale Geschwindigkeit beim Andocken abgebaut wird (m/s²). Höher = man 'klebt' schneller an der Wand")]
+    public float verticalDamping = 18f;
+    [Tooltip("Maximale Aufwärts-Geschwindigkeit an der Wand (m/s)")]
+    public float maxRiseSpeed = 4f;
+    [Tooltip("Maximale Geschwindigkeit, mit der man zur Wand gezogen wird, wenn man Abstand hat (m/s)")]
+    public float wallStickSpeed = 3f;
+    [Tooltip("Wie schnell sich die Laufrichtung zur Wand-Richtung dreht (Grad/s). Höher = härteres Einrasten")]
+    public float alignSpeed = 540f;
+    [Tooltip("So lange (s) darf die Wand kurz fehlen (Ecken, Fugen), ohne dass der Wall Run endet")]
+    public float wallLostGrace = 0.15f;
     [Tooltip("Wie viel vom Wall-Run-Speed nach dem Ende als Momentum bleibt (0-1)")]
     [Range(0f, 1f)] public float exitMomentumFactor = 1f;
 
@@ -57,6 +66,12 @@ public class CMFWallRun : MonoBehaviour
     [Tooltip("So lange (s) nach dem Wall Run kann nicht sofort wieder angedockt werden")]
     public float exitWallTime = 0.3f;
 
+    [Header("Einstieg aus anderen Fähigkeiten")]
+    [Tooltip("An: Aus Dash, Swing und Grapple direkt in den Wall Run wechseln, sobald eine Wand seitlich erreicht wird")]
+    public bool enterFromAbilities = true;
+    [Tooltip("An: Auch beim Einstieg aus Dash/Swing/Grapple muss eine Bewegungstaste gedrückt sein")]
+    public bool inputRequiredFromAbilities = false;
+
     [Header("Detection")]
     [Tooltip("Höhe über den Füßen, von der aus nach Wänden gesucht wird (ca. Brusthöhe)")]
     public float castHeight = 1f;
@@ -64,13 +79,15 @@ public class CMFWallRun : MonoBehaviour
     public float wallCheckDistance = 0.9f;
     public float sphereCastRadius = 0.2f;
     [Tooltip("Mindesthöhe über dem Boden, damit ein Wall Run startet (m)")]
-    public float minHeightAboveGround = 1.2f;
+    public float minHeightAboveGround = 0.8f;
     [Tooltip("Mindest-Geschwindigkeit (m/s) zum Starten eines Wall Runs")]
     public float minEntrySpeed = 5f;
-    [Tooltip("Maximaler Betrag des Cosinus zwischen Laufrichtung und Wand-Normale. Kleiner = man muss paralleler zur Wand laufen")]
-    [Range(0.1f, 1f)] public float maxWallApproach = 0.6f;
+    [Tooltip("Maximaler Betrag des Cosinus zwischen Laufrichtung und Wand-Normale. Kleiner = man muss paralleler zur Wand laufen (0.75 = bis ca. 50° Anflugwinkel)")]
+    [Range(0.1f, 1f)] public float maxWallApproach = 0.75f;
     [Tooltip("An: Wall Run endet, wenn keine Bewegungstaste gedrückt wird")]
     public bool requireInput = true;
+    [Tooltip("Zeichnet die Such-Strahlen in der Scene-View (zum Einstellen der Wand-Erkennung)")]
+    public bool debugDraw = false;
 
     [Header("Visuals")]
     [Tooltip("Wie schnell sich das Modell in Laufrichtung dreht (nur 3rd Person)")]
@@ -90,15 +107,22 @@ public class CMFWallRun : MonoBehaviour
     }
 
     // ------------------------------------------------------------------ Intern
+    private const float WallStickGain = 12f;
+
     private Transform tr;
     private Mover mover;
     private AdvancedWalkerController walker;
     private CharacterInput characterInput;
     private TurnTowardControllerVelocity turnScript;
     private Transform modelTransform;
+    private CMFDashing dash;        // optional
+    private CMFSwinging swing;      // optional
+    private CMFGrappling grapple;   // optional
 
     private static readonly FieldInfo SavedMovementVelocityField = typeof(AdvancedWalkerController)
         .GetField("savedMovementVelocity", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+
+    private static readonly RaycastHit[] HitBuffer = new RaycastHit[10];
 
     private bool wallRunning;
     private bool jumpPressed;
@@ -107,10 +131,13 @@ public class CMFWallRun : MonoBehaviour
     private Vector3 trackedVelocity;
 
     private Vector3 wallNormal;
-    private Vector3 runDirection;
+    private Vector3 runDirection;   // Richtung entlang der Wand
+    private Vector3 moveDirection;  // tatsächliche Laufrichtung (dreht weich zu runDirection)
     private float currentSpeed;
     private float verticalSpeed;
     private float cameraSide;
+    private float colliderRadius;
+    private float wallLostTimer;
 
     private float runTimer;
     private float exitWallTimer;
@@ -128,10 +155,16 @@ public class CMFWallRun : MonoBehaviour
         characterInput = GetComponent<CharacterInput>();
         turnScript = GetComponentInChildren<TurnTowardControllerVelocity>();
         modelTransform = turnScript != null ? turnScript.transform : null;
+        dash = GetComponent<CMFDashing>();
+        swing = GetComponent<CMFSwinging>();
+        grapple = GetComponent<CMFGrappling>();
 
         if (cameraTransform == null) cameraTransform = walker.cameraTransform;
         if (cameraTransform == null && Camera.main != null) cameraTransform = Camera.main.transform;
         if (cameraFeedback == null) cameraFeedback = GetComponentInChildren<CMFCameraFeedback>(true);
+
+        // Collider-Radius aus dem Mover (Feld ist nicht public) - wird für den Wandabstand gebraucht
+        colliderRadius = ReadMoverFloat("colliderThickness", 1f) * 0.5f;
 
         runTimer = maxWallRunTime;
         trackedPosition = tr.position;
@@ -149,7 +182,7 @@ public class CMFWallRun : MonoBehaviour
 
         if (modelTransform != null)
         {
-            Vector3 flat = Vector3.ProjectOnPlane(runDirection, tr.up);
+            Vector3 flat = Vector3.ProjectOnPlane(moveDirection, tr.up);
             if (flat.sqrMagnitude > 0.001f)
             {
                 Quaternion look = Quaternion.LookRotation(flat, tr.up);
@@ -160,7 +193,7 @@ public class CMFWallRun : MonoBehaviour
         if (wallRunParticles != null && alignParticlesToWall)
         {
             Transform p = wallRunParticles.transform;
-            p.position = tr.position + tr.up * 0.3f - wallNormal * 0.45f;
+            p.position = tr.position + tr.up * 0.3f - wallNormal * (colliderRadius + 0.05f);
             p.rotation = Quaternion.LookRotation(wallNormal, tr.up);
         }
     }
@@ -170,7 +203,7 @@ public class CMFWallRun : MonoBehaviour
     {
         float dt = Time.fixedDeltaTime;
 
-        // Tatsächliche Geschwindigkeit aus der Positionsänderung
+        // Tatsächliche Geschwindigkeit aus der Positionsänderung (funktioniert auch, wenn ein anderes Script bewegt)
         trackedVelocity = (tr.position - trackedPosition) / dt;
         trackedPosition = tr.position;
 
@@ -183,14 +216,17 @@ public class CMFWallRun : MonoBehaviour
             return;
         }
 
-        // Ein anderes Script (Slide, Dash, Grapple, Swing, Klettern) hat den Walker übernommen
         if (!walker.enabled)
         {
+            // Ein anderes Script steuert gerade: Dash, Swing und Grapple können direkt in den Wall Run übergehen
+            if (enterFromAbilities && IsEnterableAbilityActive())
+                TryStartWallRun(true);
+
             jumpPressed = false;
             return;
         }
 
-        // Am Boden: Wall-Run-Zeit auffrischen
+        // Am Boden: Wall-Run-Zeit auffrischen, sonst Einstieg versuchen
         if (mover.IsGrounded())
         {
             runTimer = maxWallRunTime;
@@ -198,58 +234,80 @@ public class CMFWallRun : MonoBehaviour
         }
         else
         {
-            TryStartWallRun();
+            TryStartWallRun(false);
         }
 
         jumpPressed = false;
     }
 
-    // ------------------------------------------------------------------ Start
-    private void TryStartWallRun()
+    private bool IsEnterableAbilityActive()
     {
-        if (exitWallTimer > 0f || runTimer <= 0f) return;
+        if (dash != null && dash.IsDashing) return true;
+        if (swing != null && swing.IsSwinging) return true;
+        if (grapple != null && grapple.IsGrappling()) return true;
+        return false;
+    }
+
+    private void CancelActiveAbility()
+    {
+        if (dash != null && dash.IsDashing) dash.CancelDash();
+        if (swing != null && swing.IsSwinging) swing.StopSwing();
+        if (grapple != null && grapple.IsGrappling()) grapple.StopGrapple();
+    }
+
+    // ------------------------------------------------------------------ Start
+    private bool TryStartWallRun(bool fromAbility)
+    {
+        if (exitWallTimer > 0f) return false;
+        if (mover.IsGrounded()) return false;
 
         Vector3 up = tr.up;
         Vector3 velocityFlat = Vector3.ProjectOnPlane(trackedVelocity, up);
         float speed = velocityFlat.magnitude;
-        if (speed < minEntrySpeed) return;
+        if (speed < minEntrySpeed) return false;
 
         Vector3 travel = velocityFlat / speed;
 
-        // Eingabe muss grob in Laufrichtung zeigen
+        // Eingabe
         Vector3 input = GetWorldInput();
         bool hasInput = input.sqrMagnitude > 0.01f;
-        if (requireInput && !hasInput) return;
-        if (hasInput && Vector3.Dot(input.normalized, travel) < 0.3f) return;
+        bool needInput = fromAbility ? (requireInput && inputRequiredFromAbilities) : requireInput;
+        if (needInput && !hasInput) return false;
+        if (!fromAbility && hasInput && Vector3.Dot(input.normalized, travel) < 0.3f) return false;
 
         // Zu nah am Boden: kein Wall Run
-        if (HasGroundBelow()) return;
+        if (HasGroundBelow()) return false;
 
-        if (!FindWall(travel, out RaycastHit hit, out float side)) return;
+        if (!FindWall(travel, out RaycastHit hit)) return false;
 
         // Nicht frontal in die Wand laufen (das wäre Klettern)
-        if (Mathf.Abs(Vector3.Dot(travel, hit.normal)) > maxWallApproach) return;
+        if (Mathf.Abs(Vector3.Dot(travel, hit.normal)) > maxWallApproach) return false;
 
         // Neue Wand: Zeit auffrischen
         if (hit.transform != lastWall) runTimer = maxWallRunTime;
-        if (runTimer <= 0f) return;
+        if (runTimer <= 0f) return false;
 
-        StartWallRun(hit, travel, velocityFlat);
+        if (fromAbility) CancelActiveAbility();
+
+        StartWallRun(hit, travel, speed);
+        return true;
     }
 
-    private void StartWallRun(RaycastHit hit, Vector3 travel, Vector3 velocityFlat)
+    private void StartWallRun(RaycastHit hit, Vector3 travel, float entrySpeed)
     {
         Vector3 up = tr.up;
 
         wallRunning = true;
         wallNormal = hit.normal;
         lastWall = hit.transform;
+        wallLostTimer = 0f;
 
         Vector3 along = Vector3.Cross(wallNormal, up).normalized;
         if (Vector3.Dot(along, travel) < 0f) along = -along;
         runDirection = along;
+        moveDirection = travel; // dreht in den nächsten Schritten weich zur Wand-Richtung
 
-        currentSpeed = Mathf.Max(Vector3.Dot(velocityFlat, along), minEntrySpeed);
+        currentSpeed = Mathf.Max(entrySpeed, minEntrySpeed);
         verticalSpeed = Vector3.Dot(trackedVelocity, up);
 
         lastPosition = tr.position;
@@ -284,13 +342,27 @@ public class CMFWallRun : MonoBehaviour
             return;
         }
 
-        // Wand weiter vorhanden? (folgt auch Kurven)
-        if (!RedetectWall(out RaycastHit hit))
+        // Wand weiter vorhanden? (folgt auch Kurven; kurze Lücken werden überbrückt)
+        float pull = 0f;
+        if (RedetectWall(out RaycastHit hit))
         {
-            EndWallRun(false);
-            return;
+            wallNormal = hit.normal;
+            wallLostTimer = 0f;
+
+            // Abstand zwischen Collider und Wand: nur heranziehen, nie in die Wand drücken (keine Reibung)
+            float wallDistance = hit.distance + sphereCastRadius;
+            float gap = wallDistance - colliderRadius;
+            if (gap > 0.03f) pull = Mathf.Min(gap * WallStickGain, wallStickSpeed);
         }
-        wallNormal = hit.normal;
+        else
+        {
+            wallLostTimer += dt;
+            if (wallLostTimer > wallLostGrace)
+            {
+                EndWallRun(false);
+                return;
+            }
+        }
 
         // Eingabe prüfen: loslassen, nach hinten oder stark von der Wand weg beendet den Wall Run
         Vector3 input = GetWorldInput();
@@ -317,25 +389,30 @@ public class CMFWallRun : MonoBehaviour
             return;
         }
 
-        // Richtung entlang der Wand neu berechnen (Kurven)
         Vector3 up = tr.up;
+
+        // Richtung entlang der Wand neu berechnen (Kurven) und die Laufrichtung weich dorthin drehen
         Vector3 along = Vector3.Cross(wallNormal, up).normalized;
         if (Vector3.Dot(along, runDirection) < 0f) along = -along;
         runDirection = along;
+        moveDirection = Vector3.RotateTowards(moveDirection, runDirection, alignSpeed * Mathf.Deg2Rad * dt, 0f);
 
-        currentSpeed = Mathf.MoveTowards(currentSpeed, wallRunSpeed, acceleration * dt);
+        // Geschwindigkeit: zu langsam -> beschleunigen, zu schnell -> sanft abbremsen
+        float rate = currentSpeed > wallRunSpeed ? fastEntryDeceleration : acceleration;
+        currentSpeed = Mathf.MoveTowards(currentSpeed, wallRunSpeed, rate * dt);
 
-        verticalSpeed -= walker.gravity * gravityScale * dt;
-        verticalSpeed = Mathf.Max(verticalSpeed, -maxSinkSpeed);
+        // Vertikal: Schwung nach oben/unten schnell abbauen, dann langsam an der Wand abrutschen
+        verticalSpeed = Mathf.MoveTowards(verticalSpeed, -sinkSpeed, verticalDamping * dt);
+        verticalSpeed = Mathf.Min(verticalSpeed, maxRiseSpeed);
 
         // Hindernis (Ecke, Pfosten) voraus? Dann beenden
         if (stepsInRun > 1)
         {
-            float movedAlong = Vector3.Dot(tr.position - lastPosition, runDirection) / dt;
-            if (movedAlong < currentSpeed * 0.3f) blockedTimer += dt;
+            float movedAlong = Vector3.Dot(tr.position - lastPosition, moveDirection) / dt;
+            if (movedAlong < currentSpeed * 0.25f) blockedTimer += dt;
             else blockedTimer = 0f;
 
-            if (blockedTimer > 0.1f)
+            if (blockedTimer > 0.2f)
             {
                 currentSpeed = 0f;
                 EndWallRun(false);
@@ -345,7 +422,7 @@ public class CMFWallRun : MonoBehaviour
         lastPosition = tr.position;
         stepsInRun++;
 
-        Vector3 velocity = runDirection * currentSpeed + up * verticalSpeed - wallNormal * wallStickSpeed;
+        Vector3 velocity = moveDirection * currentSpeed + up * verticalSpeed - wallNormal * pull;
         mover.SetVelocity(velocity);
 
         UpdateCameraSide();
@@ -365,13 +442,13 @@ public class CMFWallRun : MonoBehaviour
             // Absprung von der Wand: nach oben, von der Wand weg, dazu ein Teil des Lauf-Schwungs
             momentum = up * wallJumpUpForce
                        + wallNormal * wallJumpSideForce
-                       + runDirection * (currentSpeed * wallJumpKeepForward);
+                       + moveDirection * (currentSpeed * wallJumpKeepForward);
 
             if (cameraFeedback != null) cameraFeedback.WallJump(wallNormal);
         }
         else
         {
-            momentum = (runDirection * currentSpeed * exitMomentumFactor) + up * verticalSpeed;
+            momentum = moveDirection * (currentSpeed * exitMomentumFactor) + up * verticalSpeed;
         }
 
         exitWallTimer = exitWallTime;
@@ -388,60 +465,101 @@ public class CMFWallRun : MonoBehaviour
     }
 
     // ------------------------------------------------------------------ Wand-Suche
-    /// <summary>Sucht links/rechts der Laufrichtung nach einer steilen Wand. side: +1 rechts, -1 links (relativ zur Laufrichtung).</summary>
-    private bool FindWall(Vector3 travel, out RaycastHit hit, out float side)
+    /// <summary>
+    /// Sucht seitlich und schräg nach vorne nach einer steilen Wand (auch bei schrägem Anflug).
+    /// Eigene Collider werden ignoriert.
+    /// </summary>
+    private bool FindWall(Vector3 travel, out RaycastHit hit)
     {
         Vector3 up = tr.up;
-        Vector3 right = Vector3.Cross(up, travel);
+        Vector3 right = Vector3.Cross(up, travel).normalized;
         Vector3 origin = tr.position + up * castHeight;
 
-        bool hitRight = Physics.SphereCast(origin, sphereCastRadius, right, out RaycastHit hitR,
-            wallCheckDistance, whatIsWall, QueryTriggerInteraction.Ignore);
-        bool hitLeft = Physics.SphereCast(origin, sphereCastRadius, -right, out RaycastHit hitL,
-            wallCheckDistance, whatIsWall, QueryTriggerInteraction.Ignore);
+        float bestDistance = float.MaxValue;
+        hit = default;
+        bool found = false;
 
-        // Nur steile Flächen zählen als Wand
-        if (hitRight && Mathf.Abs(Vector3.Dot(hitR.normal, up)) > 0.5f) hitRight = false;
-        if (hitLeft && Mathf.Abs(Vector3.Dot(hitL.normal, up)) > 0.5f) hitLeft = false;
-
-        if (!hitRight && !hitLeft)
+        // Seitlich links/rechts und schräg nach vorne links/rechts (45°)
+        for (int s = -1; s <= 1; s += 2)
         {
-            hit = default;
-            side = 0f;
-            return false;
+            Vector3 sideDir = right * s;
+            ConsiderCandidate(origin, sideDir, wallCheckDistance, ref hit, ref bestDistance, ref found);
+            ConsiderCandidate(origin, (sideDir + travel).normalized, wallCheckDistance / 0.75f, ref hit, ref bestDistance, ref found);
         }
 
-        if (hitRight && (!hitLeft || hitR.distance <= hitL.distance))
+        return found;
+    }
+
+    private void ConsiderCandidate(Vector3 origin, Vector3 direction, float distance,
+        ref RaycastHit best, ref float bestDistance, ref bool found)
+    {
+        if (CastWall(origin, direction, distance, out RaycastHit h))
         {
-            hit = hitR;
-            side = 1f;
+            if (debugDraw) Debug.DrawRay(origin, direction * h.distance, Color.green, 0.05f);
+
+            // Entfernung auf die Wand-Normale beziehen, damit schräge Treffer fair verglichen werden
+            float normalDistance = h.distance * Mathf.Abs(Vector3.Dot(direction, -h.normal));
+            if (normalDistance < bestDistance)
+            {
+                bestDistance = normalDistance;
+                best = h;
+                found = true;
+            }
         }
-        else
+        else if (debugDraw)
         {
-            hit = hitL;
-            side = -1f;
+            Debug.DrawRay(origin, direction * distance, Color.red, 0.05f);
         }
-        return true;
     }
 
     /// <summary>Während des Wall Runs: Wand in Richtung der letzten Normale erneut suchen (folgt Kurven).</summary>
     private bool RedetectWall(out RaycastHit hit)
     {
-        Vector3 up = tr.up;
-        Vector3 origin = tr.position + up * castHeight;
+        Vector3 origin = tr.position + tr.up * castHeight;
+        return CastWall(origin, -wallNormal, wallCheckDistance + 0.4f, out hit);
+    }
 
-        if (Physics.SphereCast(origin, sphereCastRadius, -wallNormal, out hit,
-                wallCheckDistance + 0.3f, whatIsWall, QueryTriggerInteraction.Ignore))
+    /// <summary>SphereCast, der eigene Collider, Start-Überlappungen und flache Flächen (Boden/Decke) ignoriert.</summary>
+    private bool CastWall(Vector3 origin, Vector3 direction, float distance, out RaycastHit best)
+    {
+        best = default;
+        bool found = false;
+        float bestDistance = float.MaxValue;
+
+        int count = Physics.SphereCastNonAlloc(origin, sphereCastRadius, direction, HitBuffer, distance,
+            whatIsWall, QueryTriggerInteraction.Ignore);
+
+        for (int i = 0; i < count; i++)
         {
-            return Mathf.Abs(Vector3.Dot(hit.normal, up)) <= 0.5f;
+            RaycastHit h = HitBuffer[i];
+            if (h.collider == null) continue;
+            if (h.collider.transform.IsChildOf(tr)) continue;          // eigene Collider
+            if (h.distance <= 0.0001f) continue;                        // Start innerhalb des Colliders
+            if (Mathf.Abs(Vector3.Dot(h.normal, tr.up)) > 0.5f) continue; // nur steile Flächen zählen als Wand
+
+            if (h.distance < bestDistance)
+            {
+                bestDistance = h.distance;
+                best = h;
+                found = true;
+            }
         }
-        return false;
+        return found;
     }
 
     private bool HasGroundBelow()
     {
         Vector3 origin = tr.position + tr.up * 0.2f;
-        return Physics.Raycast(origin, -tr.up, minHeightAboveGround, whatIsGround, QueryTriggerInteraction.Ignore);
+        int count = Physics.RaycastNonAlloc(origin, -tr.up, HitBuffer, minHeightAboveGround,
+            whatIsGround, QueryTriggerInteraction.Ignore);
+
+        for (int i = 0; i < count; i++)
+        {
+            Collider c = HitBuffer[i].collider;
+            if (c == null || c.transform.IsChildOf(tr)) continue; // eigene Collider zählen nicht als Boden
+            return true;
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ Hilfsfunktionen
@@ -452,6 +570,13 @@ public class CMFWallRun : MonoBehaviour
         Vector3 right = Vector3.ProjectOnPlane(c.right, tr.up).normalized;
         Vector3 towardWall = -wallNormal;
         cameraSide = Mathf.Clamp(Vector3.Dot(towardWall, right) * 2f, -1f, 1f);
+    }
+
+    private float ReadMoverFloat(string fieldName, float fallback)
+    {
+        FieldInfo field = typeof(Mover).GetField(fieldName,
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        return field != null ? (float)field.GetValue(mover) : fallback;
     }
 
     private void ResetWalkerMovementVelocity()

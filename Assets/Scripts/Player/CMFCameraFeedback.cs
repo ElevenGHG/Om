@@ -695,7 +695,9 @@ public class CMFCameraFeedback : MonoBehaviour
         float dip = Mathf.Clamp(dipSpring.x, -impact.maxPositionDip, impact.maxPositionDip) * m;
         float fovTotal = CurrentBaseFov() + (fovAdd + fovSpring.x) * m;
 
-        camT.localRotation = baseLocalRotation * Quaternion.Euler(pitch, yaw, rollTotal);
+        // Intern gilt Roll positiv = Kamera kippt nach rechts. In Unity kippt eine positive Z-Rotation die Kamera
+        // aber nach links, deshalb wird das Vorzeichen hier umgedreht.
+        camT.localRotation = baseLocalRotation * Quaternion.Euler(pitch, yaw, -rollTotal);
 
         Vector3 worldDown = -playerRoot.up;
         Vector3 localDown = camT.parent != null ? camT.parent.InverseTransformDirection(worldDown) : worldDown;
