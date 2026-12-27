@@ -11,12 +11,15 @@ public class TrainMovement : MonoBehaviour
 
     private TriggerArea triggerArea;
     private Rigidbody trainRb;
+    private CMFMovingPlatform CMFMovingPlatform;
 
     void Start()
     {
         triggerArea = GetComponentInChildren<TriggerArea>();
         trainRb = GetComponent<Rigidbody>();
+
         inventory = GetComponent<TrainInventory>();
+
     }
 
     void Update()
@@ -35,22 +38,9 @@ public class TrainMovement : MonoBehaviour
         if (inventory.coal <= 0 && !inventory.BoostMode)
             return;
 
-        float currentSpeed = inventory.BoostMode ? boostSpeed : speed;
+        speed = 100;
+        
 
-        Vector3 movement = transform.forward * currentSpeed * Time.fixedDeltaTime;
-
-        if (trainRb != null)
-            trainRb.MovePosition(trainRb.position + movement);
-        else
-            transform.position += movement;
-
-        if (triggerArea == null)
-            return;
-
-        foreach (Rigidbody rb in triggerArea.rigidbodiesInTriggerArea)
-        {
-            if (rb != null && rb != trainRb)
-                rb.MovePosition(rb.position + movement);
-        }
     }
 }
+
