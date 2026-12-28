@@ -1,4 +1,4 @@
-
+using CMF;
 using System.Collections;
 using UnityEngine;
 
@@ -6,10 +6,20 @@ public class TrainInventory : MonoBehaviour
 {
     public int coal = 0;
     public float coalBurnTime = 5f;
+    public float normalSpeed;
+    public float boostSpeed;
+    public float boostTimer;
+    public CMFMovingPlatform CMFMovingPlatform;
+    float speed;
 
-    public bool BoostMode = false;
+    bool BoostMode = false;
 
-    private Coroutine burningCoroutine;
+    Coroutine burningCoroutine;
+
+    private void Start()
+    {
+        CMFMovingPlatform = GetComponent<CMFMovingPlatform>();
+    }
 
     public void AddCoal(int amount)
     {
@@ -54,7 +64,7 @@ public class TrainInventory : MonoBehaviour
 
     IEnumerator BoostTimer()
     {
-        yield return new WaitForSeconds(20f);
+        yield return new WaitForSeconds(boostTimer);
 
         BoostMode = false;
 
@@ -62,5 +72,23 @@ public class TrainInventory : MonoBehaviour
         {
             burningCoroutine = StartCoroutine(BurnCoal());
         }
+    }
+
+    private void Update()
+    {
+        if (Input.GetKeyDown(KeyCode.F))
+        {
+            StartBoost();
+        }
+
+        if(BoostMode)
+        {
+            speed = boostSpeed;
+        } else
+        {
+            speed = normalSpeed;
+        }
+
+        CMFMovingPlatform.speed = speed;
     }
 }

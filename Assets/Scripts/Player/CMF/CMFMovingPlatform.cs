@@ -46,7 +46,7 @@ public class CMFMovingPlatform : MonoBehaviour
     [SerializeField] private bool includeStartPosition = true;
     [SerializeField] private LoopMode loopMode = LoopMode.PingPong;
     [Tooltip("Geschwindigkeit (m/s) entlang des Weges")]
-    [SerializeField] private float speed = 3f;
+    [SerializeField] public float speed = 3f;
     [Tooltip("Wartezeit (s) an jedem Punkt")]
     [SerializeField] private float waitTime = 1f;
     [Tooltip("An: Weiches Anfahren und Abbremsen an jedem Punkt")]
