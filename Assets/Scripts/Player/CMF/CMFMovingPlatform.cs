@@ -2,26 +2,26 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Bewegte Plattform / bewegtes Objekt für das CMF-Movement-System (eigenes Script, nutzt nichts von CMF).
+/// Bewegte Plattform / bewegtes Objekt fï¿½r das CMF-Movement-System (eigenes Script, nutzt nichts von CMF).
 ///
 /// BEWEGUNG (alles im Physik-Takt, kinematischer Rigidbody mit Interpolation = ruckelfrei):
-/// - Waypoints:  fährt Punkte ab (PingPong, Loop oder Once), mit Wartezeit und weichem Anfahren/Abbremsen
-/// - Oscillate:  schwingt sinusförmig entlang einer Achse (Aufzug, Pendel-Plattform)
+/// - Waypoints:  fï¿½hrt Punkte ab (PingPong, Loop oder Once), mit Wartezeit und weichem Anfahren/Abbremsen
+/// - Oscillate:  schwingt sinusfï¿½rmig entlang einer Achse (Aufzug, Pendel-Plattform)
 /// - SpinOnly:   nur Drehung (Drehscheibe, Zahnrad)
 /// - External:   bewegt sich nicht selbst, sondern wird von Animator, einem anderen Script oder Physik bewegt;
 ///               die Bewegung wird nur gemessen
-/// Zusätzlich zu jeder Art kann eine Drehung (spinSpeed) laufen.
+/// Zusï¿½tzlich zu jeder Art kann eine Drehung (spinSpeed) laufen.
 ///
-/// AKTIVIERUNG: Always (läuft immer), WhenRidden (läuft nur, solange der Spieler draufsteht/dranhängt)
+/// AKTIVIERUNG: Always (lï¿½uft immer), WhenRidden (lï¿½uft nur, solange der Spieler draufsteht/dranhï¿½ngt)
 /// oder Manual (SetActive / Toggle aus eigenen Scripts, z. B. Schalter).
 ///
 /// ZUSAMMENSPIEL: CMFPlatformRider (am Spieler) fragt pro Physik-Schritt ab, wie sich ein Punkt auf dieser
 /// Plattform bewegen wird (GetStepDisplacement / GetStepYaw) und nimmt den Spieler exakt mit.
 ///
-/// EINBAU: Script auf das Plattform-Objekt (mit Collider). Der Rigidbody wird automatisch hinzugefügt.
+/// EINBAU: Script auf das Plattform-Objekt (mit Collider). Der Rigidbody wird automatisch hinzugefï¿½gt.
 /// Waypoints sind normale Objekte in der Szene (Transform-Liste); ihre Positionen werden beim Start gelesen.
 /// </summary>
-[DefaultExecutionOrder(-200)] // vor allen Spieler-Scripts, damit die Plattform-Pose für den Schritt feststeht
+[DefaultExecutionOrder(-200)] // vor allen Spieler-Scripts, damit die Plattform-Pose fï¿½r den Schritt feststeht
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Rigidbody))]
 public class CMFMovingPlatform : MonoBehaviour
@@ -34,7 +34,7 @@ public class CMFMovingPlatform : MonoBehaviour
     [Tooltip("Waypoints = Punkte abfahren, Oscillate = hin und her schwingen, SpinOnly = nur drehen, " +
              "External = wird von Animator/anderem Script bewegt (nur messen)")]
     [SerializeField] private MotionType motion = MotionType.Waypoints;
-    [Tooltip("Always = läuft immer, WhenRidden = nur solange der Spieler drauf ist, Manual = per SetActive/Toggle")]
+    [Tooltip("Always = lï¿½uft immer, WhenRidden = nur solange der Spieler drauf ist, Manual = per SetActive/Toggle")]
     [SerializeField] private ActivationMode activation = ActivationMode.Always;
     [Tooltip("Nur bei Manual: Plattform startet aktiv")]
     [SerializeField] private bool startActive = true;
@@ -58,19 +58,19 @@ public class CMFMovingPlatform : MonoBehaviour
     [SerializeField] private bool oscillateInLocalSpace = false;
     [Tooltip("Ausschlag in Metern nach jeder Seite")]
     [SerializeField] private float amplitude = 2f;
-    [Tooltip("Dauer (s) für eine volle Schwingung")]
+    [Tooltip("Dauer (s) fï¿½r eine volle Schwingung")]
     [SerializeField] private float period = 4f;
     [Tooltip("Startphase in Grad")]
     [SerializeField] private float phase = 0f;
 
-    [Header("Drehung (zusätzlich zu jeder Bewegungsart)")]
+    [Header("Drehung (zusï¿½tzlich zu jeder Bewegungsart)")]
     [Tooltip("Drehgeschwindigkeit in Grad pro Sekunde je Achse")]
     [SerializeField] private Vector3 spinSpeed = Vector3.zero;
     [Tooltip("An: Drehung um die eigenen Achsen. Aus: um die Welt-Achsen")]
     [SerializeField] private bool spinInLocalSpace = true;
 
-    // ------------------------------------------------------------------ Öffentlich
-    /// <summary>Läuft die Plattform gerade (abhängig vom Aktivierungsmodus)?</summary>
+    // ------------------------------------------------------------------ ï¿½ffentlich
+    /// <summary>Lï¿½uft die Plattform gerade (abhï¿½ngig vom Aktivierungsmodus)?</summary>
     public bool IsRunning
     {
         get
@@ -96,7 +96,7 @@ public class CMFMovingPlatform : MonoBehaviour
 
     /// <summary>
     /// Verschiebung (Welt), die ein Punkt, der gerade fest auf der Plattform sitzt, im aktuellen Physik-Schritt
-    /// erfährt. Berücksichtigt Bewegung UND Drehung der Plattform (Punkt wandert auf dem Kreisbogen).
+    /// erfï¿½hrt. Berï¿½cksichtigt Bewegung UND Drehung der Plattform (Punkt wandert auf dem Kreisbogen).
     /// </summary>
     public Vector3 GetStepDisplacement(Vector3 worldPoint)
     {
@@ -143,7 +143,7 @@ public class CMFMovingPlatform : MonoBehaviour
     private Quaternion stepOldRot = Quaternion.identity;
     private Quaternion stepNewRot = Quaternion.identity;
 
-    // Nur für External
+    // Nur fï¿½r External
     private Vector3 lastObservedPos;
     private Quaternion lastObservedRot;
     private bool hasObserved;
@@ -233,7 +233,7 @@ public class CMFMovingPlatform : MonoBehaviour
         rb.MovePosition(newPos);
         rb.MoveRotation(newRot);
 
-        // Für den Rider: Pose vor und nach diesem Schritt
+        // Fï¿½r den Rider: Pose vor und nach diesem Schritt
         stepOldPos = oldPos;
         stepNewPos = newPos;
         stepOldRot = oldRot;
@@ -317,9 +317,9 @@ public class CMFMovingPlatform : MonoBehaviour
     }
 
     /// <summary>
-    /// External: Die Plattform wird von außen bewegt. Die letzte Bewegung wird als Bewegung des
-    /// kommenden Schritts angenommen (gleichmäßige Bewegung wird dadurch exakt mitgenommen).
-    /// Für Animator-Plattformen: Update Mode auf 'Animate Physics' stellen.
+    /// External: Die Plattform wird von auï¿½en bewegt. Die letzte Bewegung wird als Bewegung des
+    /// kommenden Schritts angenommen (gleichmï¿½ï¿½ige Bewegung wird dadurch exakt mitgenommen).
+    /// Fï¿½r Animator-Plattformen: Update Mode auf 'Animate Physics' stellen.
     /// </summary>
     private void StepExternal()
     {
