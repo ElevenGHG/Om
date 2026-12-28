@@ -4,22 +4,21 @@ using CMF;
 
 public class TrainMovement : MonoBehaviour
 {
-    public float speed = 2f;
-    public float boostSpeed = 10f;
+    public float speed = 10f;
+    public float boostSpeed = 100f;
 
     public TrainInventory inventory;
 
     private TriggerArea triggerArea;
     private Rigidbody trainRb;
-    private CMFMovingPlatform CMFMovingPlatform;
+    private CMFMovingPlatform movingPlatform;
 
     void Start()
     {
         triggerArea = GetComponentInChildren<TriggerArea>();
         trainRb = GetComponent<Rigidbody>();
-
+        movingPlatform = GetComponent<CMFMovingPlatform>();
         inventory = GetComponent<TrainInventory>();
-
     }
 
     void Update()
@@ -32,15 +31,21 @@ public class TrainMovement : MonoBehaviour
 
     void FixedUpdate()
     {
-        if (inventory == null)
+        if (inventory == null || movingPlatform == null)
             return;
 
-        if (inventory.coal <= 0 && !inventory.BoostMode)
+        if (inventory.BoostMode)
+        {
+            movingPlatform.speed = boostSpeed;
             return;
+        }
 
-        speed = 100;
-        
+        if (inventory.coal <= 0)
+        {
+            movingPlatform.speed = 0f;
+            return;
+        }
 
+        movingPlatform.speed = speed;
     }
 }
-

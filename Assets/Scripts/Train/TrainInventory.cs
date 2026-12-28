@@ -1,6 +1,7 @@
 
 using System.Collections;
 using UnityEngine;
+using CMF;
 
 public class TrainInventory : MonoBehaviour
 {
@@ -10,6 +11,12 @@ public class TrainInventory : MonoBehaviour
     public bool BoostMode = false;
 
     private Coroutine burningCoroutine;
+    private CMFMovingPlatform movingPlatform;
+
+    void Start()
+    {
+        movingPlatform = GetComponent<CMFMovingPlatform>();
+    }
 
     public void AddCoal(int amount)
     {
@@ -57,6 +64,9 @@ public class TrainInventory : MonoBehaviour
         yield return new WaitForSeconds(20f);
 
         BoostMode = false;
+
+        if (movingPlatform != null)
+            movingPlatform.speed = 2f;
 
         if (coal > 0 && burningCoroutine == null)
         {
